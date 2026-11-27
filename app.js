@@ -206,6 +206,15 @@ function entries() {
   });
   return result;
 }
+function updateCaptureSpeciesSuggestions(){
+  const list=document.querySelector('#species-name-suggestions'),input=form.elements.name,query=taxonKey(input.value);
+  if(query.length<2){list.classList.add('hidden');list.replaceChildren();return}
+  const candidates=entries().filter(item=>taxonKey(item.name).includes(query)||taxonKey(scientificFor(item)).includes(query))
+    .sort((a,b)=>Number(!taxonKey(a.name).startsWith(query))-Number(!taxonKey(b.name).startsWith(query))||a.name.localeCompare(b.name,'es'))
+    .slice(0,7);
+  list.innerHTML=candidates.map(item=>`<button type="button" class="species-suggestion" data-capture-species="${esc(item.name)}"><span><strong>${esc(item.name)}</strong><small>${esc(scientificFor(item)||kindLabel(item.kind))}</small></span><b>Usar</b></button>`).join('');
+  list.classList.toggle('hidden',!candidates.length);
+}
 
 function communityCard(item) {
   return `<article class="capture-card">
@@ -705,6 +714,7 @@ async function signOut() {
 
 function resetEditor() {
   form.reset(); activePhoto = null; coordinates = null; editingId = null;
+  document.querySelector('#species-name-suggestions').classList.add('hidden');document.querySelector('#species-name-suggestions').replaceChildren();
   aiCandidates=[]; identificationSource='manual'; identificationConfidence=null;
   document.querySelector('#ai-results').replaceChildren();document.querySelector('#identify-photo').disabled=false;
   if (previewURL) URL.revokeObjectURL(previewURL);
@@ -716,6 +726,7 @@ function showChoice() {
 }
 function showEditor(photo, existing=null) {
   activePhoto=photo; editingId=existing?.id||null; coordinates=existing?.coordinates||null;
+  document.querySelector('#species-name-suggestions').classList.add('hidden');document.querySelector('#species-name-suggestions').replaceChildren();
   identificationSource=existing?.identificationSource||'manual';identificationConfidence=existing?.identificationConfidence??null;aiCandidates=[];document.querySelector('#ai-results').replaceChildren();
   choicePanel.classList.add('hidden'); editorPanel.classList.remove('hidden');
   if(previewURL) URL.revokeObjectURL(previewURL);
@@ -1034,6 +1045,15 @@ document.querySelector('#search-input').addEventListener('input',renderSpecies);
 document.querySelector('#show-more-species').addEventListener('click',()=>{collectionVisibleCount+=COLLECTION_PAGE_SIZE;renderSpecies(false)});
 document.querySelector('#add-species').addEventListener('click',openAddSpecies);
 document.querySelector('#species-add-form').addEventListener('submit',submitCustomSpecies);
+form.elements.name.addEventListener('input',updateCaptureSpeciesSuggestions);
+document.querySelector('#species-name-suggestions').addEventListener('click',event=>{
+  const option=event.target.closest('[data-capture-species]');if(!option)return;
+  const item=entries().find(species=>taxonKey(species.name)===taxonKey(option.dataset.captureSpecies));if(!item)return;
+  const scientific=scientificFor(item),habitat=item.capture?.habitat||item.habitat||'';
+  form.elements.name.value=item.name;form.elements.scientific.value=scientific==='Nombre científico pendiente'?'':scientific;
+  form.elements.kind.value=item.kind;form.elements.habitat.value=habitat==='Hábitat pendiente'?'':habitat;
+  document.querySelector('#species-name-suggestions').classList.add('hidden');document.querySelector('#species-name-suggestions').replaceChildren();
+});
 document.querySelector('#explore-search').addEventListener('input',renderExplore);
 document.querySelector('#explore-filter-button').addEventListener('click',()=>document.querySelector('#explore-filters').classList.toggle('filters-open'));
 ['explore-group-filter','explore-habitat-filter','explore-country-filter'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderExplore));
