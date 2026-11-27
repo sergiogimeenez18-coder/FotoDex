@@ -32,7 +32,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 - Consultar en GBIF nombres científicos y clasificación; las coincidencias deben revisarse y solo se guardan al aceptarlas.
 - Crear una cuenta e iniciar sesión con correo y contraseña, restablecer una contraseña perdida y guardar nuevas capturas en Supabase.
 - Elegir si una captura es privada, visible para seguidores o pública; la foto vive en un bucket privado.
-- Seguir a otros usuarios, dar me gusta y comentar capturas compartidas.
+- Seguir a otros usuarios, dar me gusta y comentar capturas compartidas desde el feed o desde su ficha ampliada.
 - Filtrar y ordenar las capturas de la comunidad por grupo, hábitat, país, antigüedad, me gusta y comentarios, con contador y botón para limpiar filtros.
 - Añadir a tu lista especies que descubras en capturas de la comunidad, sin copiar notas ni ubicaciones.
 - Ver notificaciones de nuevos seguidores, me gusta y comentarios en tus capturas.

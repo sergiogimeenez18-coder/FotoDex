@@ -990,9 +990,15 @@ function showCloudCaptureDetails(id,profileCapture=null) {
     <div class="detail-photo">${detailPhotoMarkup(src,item.name)}</div>
     <p class="eyebrow">CAPTURA COMPARTIDA · ${esc(niceDate(item.capturedOn))}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(item.scientific||'Nombre científico pendiente')}</p>${identificationInfo(item)}${taxonomyDetailsMarkup(item)}
     <p class="capture-user"><span class="mini-avatar">${esc(item.initial)}</span>${esc(item.user)}</p>
+    <div class="community-detail-actions"><button type="button" class="edit-button social-action ${item.liked?'liked':''}" data-cloud-like="${esc(item.id)}">${item.liked?'♥ Te gusta':'♡ Me gusta'} · ${item.likes||0}</button><button type="button" class="edit-button social-action" data-open-comments="${esc(item.id)}">Comentarios · ${item.comments||0}</button>${item.userId&&item.userId!==authUser?.id?`<button type="button" class="edit-button social-action" data-follow-user="${esc(item.userId)}">${followedIds.has(item.userId)?'Siguiendo':'Seguir a '+esc(item.user)}</button>`:''}</div>
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.habitat||'Pendiente')}</strong></div><div><small>UBICACIÓN</small><strong>${esc(place)}</strong></div><div><small>FOTO</small><strong>${item.photoWidth||'—'} × ${item.photoHeight||'—'} px</strong></div></div>
     ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p><div class="detail-actions">${knownSpecies?`<button class="edit-button" data-open-species="${esc(knownSpecies.name)}">Ver ficha de especie</button>`:`<button class="edit-button" data-add-community-species="${esc(item.id)}">Añadir especie a mi lista</button>`}</div>`;
   modal(detailModal,true);
+}
+function refreshCommunityCaptureDetail(id,updates={}){
+  if(activeCommunityCapture?.id!==id)return;
+  activeCommunityCapture=cloudCaptures.find(capture=>capture.id===id)||{...activeCommunityCapture,...updates};
+  if(detailModal.classList.contains('open'))showCloudCaptureDetails(id,activeCommunityCapture);
 }
 function addCommunitySpeciesToCollection(id){
   const capture=activeCommunityCapture;if(!capture||capture.id!==id)return;
@@ -1102,15 +1108,16 @@ function goToView(name) {
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
-async function toggleCloudLike(id) {
+async function toggleCloudLike(id,clickedButton=null) {
   if(!authUser){modal(document.querySelector('#auth-modal'),true);setAuthMode('signin');setAuthMessage('Inicia sesión para dar me gusta.');return}
-  const item=cloudCaptures.find(capture=>capture.id===id);if(!item)return;
-  const button=document.querySelector(`[data-cloud-like="${CSS.escape(id)}"]`);if(button)button.disabled=true;
+  const item=cloudCaptures.find(capture=>capture.id===id)||(activeCommunityCapture?.id===id?activeCommunityCapture:null);if(!item)return;
+  const button=clickedButton||document.querySelector(`[data-cloud-like="${CSS.escape(id)}"]`);if(button)button.disabled=true;
+  const liked=!item.liked,likes=Math.max(0,(item.likes||0)+(liked?1:-1));
   const result=item.liked
     ? await supabaseClient.from('capture_likes').delete().eq('capture_id',id).eq('user_id',authUser.id)
     : await supabaseClient.from('capture_likes').insert({capture_id:id,user_id:authUser.id});
   if(result.error){notify('No se pudo actualizar el me gusta.');if(button)button.disabled=false;return}
-  await loadCloudCaptures();renderAll();
+  await loadCloudCaptures();renderAll();refreshCommunityCaptureDetail(id,{liked,likes});
 }
 async function toggleFollowUser(id) {
   if(!authUser){modal(document.querySelector('#auth-modal'),true);setAuthMode('signin');setAuthMessage('Inicia sesión para seguir a otros exploradores.');return}
@@ -1121,7 +1128,7 @@ async function toggleFollowUser(id) {
     : await supabaseClient.from('follows').insert({follower_id:authUser.id,followed_id:id});
   if(result.error){notify('No se pudo actualizar el seguimiento.');return}
   if(following)followedIds.delete(id);else followedIds.add(id);
-  await loadCloudCaptures();await refreshSocialCounts();renderAll();
+  await loadCloudCaptures();await refreshSocialCounts();renderAll();if(activeCommunityCapture?.userId===id)refreshCommunityCaptureDetail(activeCommunityCapture.id,{following:followedIds.has(id)});
   if(activePublicProfileId===id)await openExplorerProfile(id);
 }
 let activeCommentsCapture=null;
@@ -1146,7 +1153,7 @@ async function submitComment(event) {
   const {error}=await supabaseClient.from('capture_comments').insert({capture_id:activeCommentsCapture,user_id:authUser.id,body});
   button.disabled=false;
   if(error){notify('No se pudo publicar el comentario.');return}
-  event.currentTarget.reset();await loadComments();await loadCloudCaptures();renderAll();
+  event.currentTarget.reset();await loadComments();await loadCloudCaptures();renderAll();refreshCommunityCaptureDetail(activeCommentsCapture,{comments:(activeCommunityCapture?.comments||0)+1});
 }
 
 document.querySelector('#today-label').textContent=new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date()).toLocaleUpperCase('es');
@@ -1240,7 +1247,7 @@ document.addEventListener('click',async event=>{
   const view=event.target.closest('[data-view]'); if(view){goToView(view.dataset.view);return}
   if(event.target.closest('[data-action="camera"]')){showChoice();return}
   if(event.target.closest('[data-action="open-auth"]')){setAuthMode('signin');modal(document.querySelector('#auth-modal'),true);return}
-  if(event.target.closest('.modal-close')){if(detailModal.classList.contains('open'))modal(detailModal,false);else if(document.querySelector('#notifications-modal').classList.contains('open'))modal(document.querySelector('#notifications-modal'),false);else if(document.querySelector('#explorer-profile-modal').classList.contains('open')){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}else if(document.querySelector('#profile-modal').classList.contains('open'))modal(document.querySelector('#profile-modal'),false);else if(document.querySelector('#auth-modal').classList.contains('open'))modal(document.querySelector('#auth-modal'),false);else if(document.querySelector('#comments-modal').classList.contains('open'))modal(document.querySelector('#comments-modal'),false);else{modal(captureModal,false);resetEditor()}return}
+  if(event.target.closest('.modal-close')){if(document.querySelector('#auth-modal').classList.contains('open'))modal(document.querySelector('#auth-modal'),false);else if(document.querySelector('#comments-modal').classList.contains('open'))modal(document.querySelector('#comments-modal'),false);else if(detailModal.classList.contains('open'))modal(detailModal,false);else if(document.querySelector('#notifications-modal').classList.contains('open'))modal(document.querySelector('#notifications-modal'),false);else if(document.querySelector('#explorer-profile-modal').classList.contains('open')){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}else if(document.querySelector('#profile-modal').classList.contains('open'))modal(document.querySelector('#profile-modal'),false);else{modal(captureModal,false);resetEditor()}return}
   if(event.target===captureModal){modal(captureModal,false);resetEditor();return}
   if(event.target===document.querySelector('#auth-modal')){modal(document.querySelector('#auth-modal'),false);return}
   if(event.target===document.querySelector('#profile-modal')){modal(document.querySelector('#profile-modal'),false);return}
@@ -1287,7 +1294,7 @@ document.addEventListener('click',async event=>{
   const like=event.target.closest('[data-like]');
   if(like){const item=demoObservations.find(x=>x.id===Number(like.dataset.like));if(item){item.liked=!item.liked;item.likes+=item.liked?1:-1;renderAll()}}
   const cloudLike=event.target.closest('[data-cloud-like]');
-  if(cloudLike){await toggleCloudLike(cloudLike.dataset.cloudLike)}
+  if(cloudLike){await toggleCloudLike(cloudLike.dataset.cloudLike,cloudLike);return}
   const follow=event.target.closest('[data-follow-user]');
   if(follow){await toggleFollowUser(follow.dataset.followUser);return}
   const openProfile=event.target.closest('[data-open-profile]');
