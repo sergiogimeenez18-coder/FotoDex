@@ -329,9 +329,11 @@ function renderExplore() {
   const term = norm(document.querySelector('#explore-search').value);
   const sharedCloud=cloudCaptures.filter(item=>item.visibility==='public'||item.visibility==='followers');
   const all=sharedCloud.length?sharedCloud:demoObservations;updateExploreFilterOptions(all);
-  const group=document.querySelector('#explore-group-filter').value,habitat=document.querySelector('#explore-habitat-filter').value,country=document.querySelector('#explore-country-filter').value;
+  const group=document.querySelector('#explore-group-filter').value,habitat=document.querySelector('#explore-habitat-filter').value,country=document.querySelector('#explore-country-filter').value,period=document.querySelector('#explore-period').value;
+  const days=period==='week'?7:period==='month'?30:period==='year'?365:0,cutoff=Date.now()-days*24*60*60*1000;
   const visible = all.filter(item=>norm([item.name,item.scientific,item.place,item.user].join(' ')).includes(term)
-    &&(group==='todos'||item.kind===group)&&(habitat==='todos'||norm(item.habitat)===norm(habitat))&&(country==='todos'||norm(item.country)===norm(country)));
+    &&(group==='todos'||item.kind===group)&&(habitat==='todos'||norm(item.habitat)===norm(habitat))&&(country==='todos'||norm(item.country)===norm(country))
+    &&(!days||(()=>{const value=String(item.capturedOn||item.createdAt||''),date=Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value)?`${value}T12:00:00`:value);return Number.isFinite(date)&&date>=cutoff})()));
   const order=document.querySelector('#explore-sort').value,position=new Map(all.map((item,index)=>[item.id,index]));
   visible.sort((a,b)=>{
     const metric=order==='likes'?(b.likes||0)-(a.likes||0):order==='comments'?(b.comments||0)-(a.comments||0):0;
@@ -1120,7 +1122,7 @@ document.querySelector('#species-name-suggestions').addEventListener('keydown',e
 });
 document.querySelector('#explore-search').addEventListener('input',renderExplore);
 document.querySelector('#explore-filter-button').addEventListener('click',()=>document.querySelector('#explore-filters').classList.toggle('filters-open'));
-['explore-group-filter','explore-habitat-filter','explore-country-filter','explore-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderExplore));
+['explore-group-filter','explore-habitat-filter','explore-country-filter','explore-period','explore-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderExplore));
 ['status-filter','habitat-filter','species-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderSpecies));
 document.querySelector('#country-filter').addEventListener('input',renderSpecies);
 document.querySelectorAll('.chip[data-filter]').forEach(chip=>chip.addEventListener('click',()=>{
