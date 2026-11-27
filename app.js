@@ -198,7 +198,7 @@ function entries() {
   });
   allCaptures.forEach(capture => {
     if (!result.some(item => matchesSpecies(item, capture))) result.push({
-      name: capture.name, scientific: capture.scientific || 'Nombre científico pendiente', emoji:'🐾',
+      name: capture.name, scientific: capture.scientific || taxonomyCache[taxonKey(capture.name)]?.canonicalName || 'Nombre científico pendiente', emoji:'🐾',
       kind:capture.kind, habitat:capture.habitat || 'Hábitat pendiente',
       description:capture.notes || 'Ficha creada a partir de tu observación.',
       palette:'linear-gradient(145deg,#dce9d7,#799477)', capture, seen:true
@@ -275,7 +275,7 @@ function renderSpecies(resetPage=true) {
   const filtered = entries().filter(item => {
     const h = item.capture?.habitat || item.habitat || '';
     const c = item.capture?.country || '';
-    const missingScientific=Boolean(item.capture&&!String(item.capture.scientific||'').trim());
+    const missingScientific=Boolean(item.capture&&!scientificFor(item.capture));
     const text = norm([item.name,item.scientific,item.kind,h,c].join(' '));
     const statusMatch=status==='todas'||(status==='capturadas'?item.seen:status==='pendientes'?!item.seen:missingScientific);
     return (type==='todas'||type===item.kind) && statusMatch
@@ -912,8 +912,8 @@ function showSpeciesDetails(name) {
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.capture?.habitat||item.habitat||'Pendiente')}</strong></div><div><small>ESTADO</small><strong>${item.seen?'Capturada':'Aún no capturada'}</strong></div><div><small>UBICACIÓN</small><strong>${esc(item.capture?.place||item.capture?.country||'Pendiente')}</strong></div></div>
     <div class="taxonomy-lookup"><button type="button" class="identify-button" data-lookup-taxonomy="${esc(item.name)}">${scientificFor(item)?'Consultar otra coincidencia':'Buscar nombre científico en GBIF'}</button><div id="taxonomy-lookup-results" aria-live="polite"></div></div>
     <p class="privacy-note">Las coincidencias taxonómicas son sugerencias de GBIF y conviene revisarlas.</p>
-    ${item.capture&&!String(item.capture.scientific||'').trim()?'<p class="privacy-note">Tu captura aún no tiene nombre científico. Puedes completarlo en la ficha.</p>':''}
-    ${item.capture||item.isCustom?`<div class="detail-actions">${item.capture?`<button class="edit-button" data-open-capture="${esc(item.capture.id)}">${!String(item.capture.scientific||'').trim()?'Completar ficha':'Ver mi captura'}</button>`:''}${item.isCustom&&!item.seen?`<button class="edit-button" data-edit-custom-species="${esc(item.name)}">Editar especie</button>`:''}${item.isCustom?`<button class="delete-button" data-remove-custom-species="${esc(item.name)}">Quitar de mi lista</button>`:''}</div>`:''}`;
+    ${item.capture&&!scientificFor(item)?'<p class="privacy-note">Tu captura aún no tiene nombre científico. Puedes completarlo en la ficha.</p>':''}
+    ${item.capture||item.isCustom?`<div class="detail-actions">${item.capture?`<button class="edit-button" data-open-capture="${esc(item.capture.id)}">${!scientificFor(item)?'Completar ficha':'Ver mi captura'}</button>`:''}${item.isCustom&&!item.seen?`<button class="edit-button" data-edit-custom-species="${esc(item.name)}">Editar especie</button>`:''}${item.isCustom?`<button class="delete-button" data-remove-custom-species="${esc(item.name)}">Quitar de mi lista</button>`:''}</div>`:''}`;
   modal(detailModal,true);
 }
 function taxonomyDetailsMarkup(item){
