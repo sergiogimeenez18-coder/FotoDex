@@ -20,6 +20,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 - Evitar fechas futuras en capturas nuevas; las fichas antiguas conservan su fecha al editarlas.
 - Reducir las imágenes a un máximo inicial de 1920 px y ajustar calidad y tamaño para intentar mantener cada JPEG por debajo de 1,5 MB; la vista previa indica el peso y las dimensiones finales.
 - Crear, editar, consultar y eliminar fichas con nombre común y científico, grupo, hábitat, país, lugar, fecha y notas.
+- Consultar todas las fotos guardadas de una especie desde su ficha y abrir cada observación individual.
 - Compartir una fotografía desde su ficha con el menú del móvil, cuando el navegador lo permite; el envío no incluye la ubicación precisa.
 - Abrir la ficha completa de una especie desde una captura; si has aceptado datos de GBIF, verás también su clase, orden y familia.
 - Ampliar las fotos de las fichas a pantalla completa sin recortar su encuadre.

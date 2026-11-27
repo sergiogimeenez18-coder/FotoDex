@@ -77,6 +77,8 @@ try{taxonomyCache=JSON.parse(localStorage.getItem('fotodex-taxonomy-cache-v1')||
 let activeTaxonomyName='';
 let activeTaxonomyCandidates=[];
 let taxonomyLookupRun=0;
+let activeSpeciesObservationName='';
+let speciesObservationLimit=12;
 function scientificFor(item){return item?.capture?.scientific||item?.scientific||taxonomyCache[taxonKey(item?.name)]?.canonicalName||''}
 const matchesSpecies = (a, b) => (a.scientific && b.scientific && norm(a.scientific) === norm(b.scientific)) || norm(a.name) === norm(b.name);
 function identificationInfo(item) {
@@ -193,19 +195,25 @@ function niceDate(date) { return date ? new Intl.DateTimeFormat('es-ES',{day:'nu
 
 function entries() {
   const ownCloud = authUser ? cloudCaptures.filter(item => item.userId === authUser.id) : [];
-  const allCaptures = [...captures, ...ownCloud];
+  const allCaptures = [...new Map([...ownCloud,...captures].map(item=>[item.id,item])).values()];
+  const byName=new Map(),byScientific=new Map();
+  const indexCapture=(map,key,item)=>{if(!key)return;const list=map.get(key)||[];list.push(item);map.set(key,list)};
+  allCaptures.forEach(item=>{indexCapture(byName,taxonKey(item.name),item);indexCapture(byScientific,taxonKey(item.scientific),item)});
+  const latestFirst=(a,b)=>(Date.parse(b.capturedOn||'')||0)-(Date.parse(a.capturedOn||'')||0);
+  const capturesFor=species=>{
+    const matches=new Map(),nameKey=taxonKey(species.name),scientificKey=taxonKey(species.scientific||taxonomyCache[nameKey]?.canonicalName);
+    [...(byName.get(nameKey)||[]),...(byScientific.get(scientificKey)||[])].forEach(item=>matches.set(item.id,item));
+    return [...matches.values()].sort(latestFirst);
+  };
   const result = catalog.map(species => {
     const enriched={...species,scientific:species.scientific||taxonomyCache[taxonKey(species.name)]?.canonicalName||''};
-    const capture = allCaptures.find(item => matchesSpecies(enriched, item));
-    return { ...enriched, capture, seen: Boolean(capture) };
+    const observations=capturesFor(enriched);
+    return { ...enriched, capture:observations[0], captures:observations, seen:Boolean(observations.length) };
   });
   allCaptures.forEach(capture => {
-    if (!result.some(item => matchesSpecies(item, capture))) result.push({
-      name: capture.name, scientific: capture.scientific || taxonomyCache[taxonKey(capture.name)]?.canonicalName || 'Nombre científico pendiente', emoji:'🐾',
-      kind:capture.kind, habitat:capture.habitat || 'Hábitat pendiente',
-      description:capture.notes || 'Ficha creada a partir de tu observación.',
-      palette:'linear-gradient(145deg,#dce9d7,#799477)', capture, seen:true
-    });
+    const species=result.find(item=>matchesSpecies(item,capture));
+    if(species){if(!species.captures.some(item=>item.id===capture.id)){species.captures.push(capture);species.captures.sort(latestFirst)}species.capture=species.captures[0];species.seen=true;return}
+    result.push({name:capture.name,scientific:capture.scientific||taxonomyCache[taxonKey(capture.name)]?.canonicalName||'Nombre científico pendiente',emoji:'🐾',kind:capture.kind,habitat:capture.habitat||'Hábitat pendiente',description:'Ficha creada a partir de tu observación.',palette:'linear-gradient(145deg,#dce9d7,#799477)',capture,captures:[capture],seen:true});
   });
   return result;
 }
@@ -281,12 +289,13 @@ function updateCounts() {
 }
 function setOptions() {
   const species=entries();
+  const observations=species.flatMap(item=>item.captures||[]);
   const habitatSelect = document.querySelector('#habitat-filter');
   const oldHabitat = habitatSelect.value;
-  const habitats = [...new Set(species.map(item => item.capture?.habitat || item.habitat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+  const habitats = [...new Set([...observations.map(item=>item.habitat),...species.map(item=>item.habitat)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
   habitatSelect.innerHTML = '<option value="todos">Todos los hábitats</option>' + habitats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
   if (habitats.includes(oldHabitat)) habitatSelect.value = oldHabitat;
-  const yearSelect=document.querySelector('#year-filter'),oldYear=yearSelect.value,years=[...new Set(species.map(item=>item.capture?.capturedOn?.slice(0,4)).filter(year=>/^\d{4}$/.test(year||'')))].sort((a,b)=>b.localeCompare(a));
+  const yearSelect=document.querySelector('#year-filter'),oldYear=yearSelect.value,years=[...new Set(observations.map(item=>item.capturedOn?.slice(0,4)).filter(year=>/^\d{4}$/.test(year||'')))].sort((a,b)=>b.localeCompare(a));
   yearSelect.innerHTML='<option value="todos">Todos los años</option>'+years.map(year=>`<option value="${year}">${year}</option>`).join('');
   if(years.includes(oldYear))yearSelect.value=oldYear;
   [['#class-filter','className','Todas las clases'],['#order-filter','order','Todos los órdenes'],['#family-filter','family','Todas las familias']].forEach(([selector,field,label])=>{
@@ -294,7 +303,7 @@ function setOptions() {
     select.innerHTML=`<option value="todos">${label}</option>`+values.map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('');
     if(values.includes(old))select.value=old;
   });
-  const countries = [...new Set(species.map(item=>item.capture?.country).filter(Boolean))];
+  const countries = [...new Set(observations.map(item=>item.country).filter(Boolean))];
   document.querySelector('#country-filter-options').innerHTML = countries.map(x=>`<option value="${esc(x)}"></option>`).join('');
 }
 function renderSpecies(resetPage=true) {
@@ -308,17 +317,19 @@ function renderSpecies(resetPage=true) {
   const sort = document.querySelector('#species-sort').value;
   const term = norm(document.querySelector('#search-input').value);
   const filtered = entries().filter(item => {
-    const h = item.capture?.habitat || item.habitat || '';
-    const c = item.capture?.country || '';
-    const capturedYear=item.capture?.capturedOn?.slice(0,4)||'';
+    const observations=item.captures||(item.capture?[item.capture]:[]);
+    const yearMatch=year==='todos'||observations.some(capture=>capture.capturedOn?.slice(0,4)===year);
     const missingScientific=Boolean(item.capture&&!scientificFor(item.capture));
     const taxon=taxonomyCache[taxonKey(item.name)]||{};
-    const text = norm([item.name,item.scientific,item.kind,h,c,taxon.className,taxon.order,taxon.family].join(' '));
+    const habitats=observations.map(capture=>capture.habitat).filter(Boolean),countries=observations.map(capture=>capture.country).filter(Boolean);
+    const habitatMatch=habitat==='todos'||(habitats.length?habitats.some(value=>value===habitat):item.habitat===habitat);
+    const countryMatch=!country||countries.some(value=>norm(value).includes(country));
+    const text = norm([item.name,item.scientific,item.kind,...habitats,...countries,taxon.className,taxon.order,taxon.family].join(' '));
     const statusMatch=status==='todas'||(status==='capturadas'?item.seen:status==='pendientes'?!item.seen:missingScientific);
     return (type==='todas'||type===item.kind) && statusMatch
-      && (habitat==='todos'||h===habitat) && (year==='todos'||capturedYear===year) && (className==='todos'||taxon.className===className)
+      && habitatMatch && yearMatch && (className==='todos'||taxon.className===className)
       && (orderName==='todos'||taxon.order===orderName) && (family==='todos'||taxon.family===family)
-      && (!country||norm(c).includes(country)) && text.includes(term);
+      && countryMatch && text.includes(term);
   });
   filtered.sort((a,b)=>{
     if(sort==='name')return a.name.localeCompare(b.name,'es',{sensitivity:'base'});
@@ -994,14 +1005,25 @@ function addCommunitySpeciesToCollection(id){
   try{localStorage.setItem('fotodex-custom-species-v1',JSON.stringify(next))}catch{notify('No se pudo guardar la especie en este navegador.');return}
   customSpecies=next;catalog.push(customCatalogItem(item));collectionVisibleCount=COLLECTION_PAGE_SIZE;renderAll();showSpeciesDetails(name);notify(`${name} añadida a tu lista.`);
 }
+function speciesObservationsMarkup(item){
+  const observations=item.captures||(item.capture?[item.capture]:[]);if(!observations.length)return '';
+  const visible=observations.slice(0,speciesObservationLimit),rows=visible.map(capture=>{
+    const src=imageURL(capture),place=[capture.place,capture.country].filter(Boolean).join(', ')||capture.habitat||'Ubicación no indicada';
+    return `<button type="button" class="species-observation" data-open-species-observation="${esc(capture.id)}"><span class="species-observation-thumb">${src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async"/>`:'🐾'}</span><span class="species-observation-copy"><strong>${esc(niceDate(capture.capturedOn))}</strong><small>${esc(place)}</small></span><b>Ver →</b></button>`
+  }).join('');
+  return `<section class="species-observations"><div class="species-observations-heading"><p class="eyebrow">TUS OBSERVACIONES</p><strong>${observations.length}</strong></div><div class="species-observations-list">${rows}</div>${visible.length<observations.length?`<button type="button" class="text-button" data-more-species-observations="${esc(item.name)}">Mostrar ${Math.min(12,observations.length-visible.length)} más</button>`:''}</section>`;
+}
 function showSpeciesDetails(name) {
   const item=entries().find(x=>x.name===name); if(!item)return;
+  if(activeSpeciesObservationName!==name){activeSpeciesObservationName=name;speciesObservationLimit=12}
+  const observationCount=item.captures?.length||1;
   taxonomyLookupRun++;activeTaxonomyName=name;activeTaxonomyCandidates=[];
   const src=item.capture?imageURL(item.capture):'';
   document.querySelector('#species-detail-content').innerHTML=`
     <div class="detail-photo" style="background:${item.palette}">${src?detailPhotoMarkup(src,item.name):item.emoji}</div>
-    <p class="eyebrow">FICHA DE ESPECIE · ${item.seen?'YA CAPTURADA':'POR DESCUBRIR'}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(scientificFor(item)||'Nombre científico pendiente')}</p>${taxonomyDetailsMarkup(item)}<p class="species-description">${esc(item.description)}</p>
+    <p class="eyebrow">FICHA DE ESPECIE · ${item.seen?`YA CAPTURADA · ${observationCount} ${observationCount===1?'OBSERVACIÓN':'OBSERVACIONES'}`:'POR DESCUBRIR'}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(scientificFor(item)||'Nombre científico pendiente')}</p>${taxonomyDetailsMarkup(item)}<p class="species-description">${esc(item.description)}</p>
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.capture?.habitat||item.habitat||'Pendiente')}</strong></div><div><small>ESTADO</small><strong>${item.seen?'Capturada':'Aún no capturada'}</strong></div><div><small>UBICACIÓN</small><strong>${esc(item.capture?.place||item.capture?.country||'Pendiente')}</strong></div></div>
+    ${speciesObservationsMarkup(item)}
     <div class="taxonomy-lookup"><button type="button" class="identify-button" data-lookup-taxonomy="${esc(item.name)}">${scientificFor(item)?'Consultar otra coincidencia':'Buscar nombre científico en GBIF'}</button><div id="taxonomy-lookup-results" aria-live="polite"></div></div>
     <p class="privacy-note">Las coincidencias taxonómicas son sugerencias de GBIF y conviene revisarlas.</p>
     ${item.capture&&!scientificFor(item)?'<p class="privacy-note">Tu captura aún no tiene nombre científico. Puedes completarlo en la ficha.</p>':''}
@@ -1234,6 +1256,10 @@ document.addEventListener('click',async event=>{
   if(cloudOpen){const id=cloudOpen.dataset.cloudCapture,profileCapture=profileCloudCaptures.find(item=>item.id===id);if(profileCapture){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}showCloudCaptureDetails(id,profileCapture);return}
   const openSpecies=event.target.closest('[data-open-species]');
   if(openSpecies){showSpeciesDetails(openSpecies.dataset.openSpecies);return}
+  const moreObservations=event.target.closest('[data-more-species-observations]');
+  if(moreObservations){const name=moreObservations.dataset.moreSpeciesObservations;if(activeSpeciesObservationName!==name){activeSpeciesObservationName=name;speciesObservationLimit=12}speciesObservationLimit+=12;showSpeciesDetails(name);return}
+  const openObservation=event.target.closest('[data-open-species-observation]');
+  if(openObservation){const id=openObservation.dataset.openSpeciesObservation;if(captures.some(item=>item.id===id))showCaptureDetails(id);else showCloudCaptureDetails(id);return}
   const addCommunitySpecies=event.target.closest('[data-add-community-species]');
   if(addCommunitySpecies){addCommunitySpeciesToCollection(addCommunitySpecies.dataset.addCommunitySpecies);return}
   const startSpecies=event.target.closest('[data-start-species-capture]');
