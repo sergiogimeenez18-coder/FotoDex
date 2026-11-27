@@ -53,6 +53,9 @@ let authUser = null;
 let pendingSyncPromise = null;
 let activeProfile = null;
 let cloudCaptures = [];
+let cloudCapturesOffset = 0;
+let cloudCapturesHasMore = false;
+let cloudCapturesLoadingMore = false;
 let profileCloudCaptures = [];
 let activeCommunityCapture = null;
 let activePublicProfileId = null;
@@ -347,12 +350,13 @@ function renderSpecies(resetPage=true) {
 }
 function renderExplore() {
   const peopleMode=exploreMode==='people';
+  const moreButton=document.querySelector('#explore-load-more');
   document.querySelector('#explore-captures-panel').classList.toggle('hidden',peopleMode);
   document.querySelector('#explore-people-panel').classList.toggle('hidden',!peopleMode);
   const filterButton=document.querySelector('#explore-filter-button');filterButton.classList.toggle('hidden',peopleMode);
   const filters=document.querySelector('#explore-filters');filters.classList.toggle('hidden',peopleMode);if(peopleMode){filters.classList.remove('filters-open');filterButton.setAttribute('aria-expanded','false');filterButton.setAttribute('aria-label','Mostrar filtros')}
   document.querySelectorAll('[data-explore-mode]').forEach(button=>button.classList.toggle('selected',button.dataset.exploreMode===exploreMode));
-  if(peopleMode){renderPeople();return}
+  if(peopleMode){moreButton.classList.add('hidden');renderPeople();return}
   const term = norm(document.querySelector('#explore-search').value);
   const sharedCloud=cloudCaptures.filter(item=>item.visibility==='public'||item.visibility==='followers');
   const all=sharedCloud.length?sharedCloud:demoObservations;updateExploreFilterOptions(all);
@@ -372,6 +376,7 @@ function renderExplore() {
   const hasFilters=Boolean(term)||group!=='todos'||habitat!=='todos'||country!=='todos'||period!=='all'||order!=='recent';
   document.querySelector('#explore-reset-filters').classList.toggle('hidden',!hasFilters);
   document.querySelector('#explore-list').innerHTML = visible.length ? visible.map(communityCard).join('') : '<div class="empty-state"><strong>No encontramos esa observación</strong>Prueba con otro término.</div>';
+  moreButton.classList.toggle('hidden',!cloudCapturesHasMore);moreButton.disabled=cloudCapturesLoadingMore;moreButton.textContent=cloudCapturesLoadingMore?'Cargando capturas…':'Cargar más capturas';
 }
 function updateExploreFilterOptions(items){
   const set=(id,values,defaultText)=>{const select=document.querySelector(id),old=select.value,unique=[...new Map(values.filter(Boolean).map(value=>[norm(value),value])).values()].sort((a,b)=>a.localeCompare(b,'es'));select.innerHTML=`<option value="todos">${defaultText}</option>`+unique.map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('');if(unique.some(value=>norm(value)===norm(old)))select.value=unique.find(value=>norm(value)===norm(old));else select.value='todos'};
@@ -563,15 +568,17 @@ async function ensureProfile(user) {
   if(error)throw error;
   return data;
 }
-async function loadCloudCaptures() {
+async function loadCloudCaptures({append=false}={}) {
   if(!authUser)return;
   const fields='id,user_id,common_name,scientific_name,animal_group,habitat,country,place,captured_on,notes,image_path,image_width,image_height,identification_source,identification_confidence,visibility,created_at';
-  const {data,error}=await supabaseClient.from('captures').select(fields).order('created_at',{ascending:false}).limit(40);
+  if(append&&!cloudCapturesHasMore)return;
+  const start=append?cloudCapturesOffset:0;
+  const {data,error}=await supabaseClient.from('captures').select(fields).order('created_at',{ascending:false}).range(start,start+39);
   if(error)throw error;
   const {data:followRows,error:followError}=await supabaseClient.from('follows').select('followed_id').eq('follower_id',authUser.id);
   if(followError)throw followError;
   followedIds=new Set((followRows||[]).map(row=>row.followed_id));
-  if(!data.length){cloudCaptures=[];return}
+  if(!data.length){cloudCapturesHasMore=false;if(!append)cloudCaptures=[];if(!append)cloudCapturesOffset=0;return}
   const paths=data.map(row=>row.image_path);
   const {data:signed,error:signedError}=await supabaseClient.storage.from('captures').createSignedUrls(paths,3600);
   if(signedError)throw signedError;
@@ -585,12 +592,15 @@ async function loadCloudCaptures() {
   if(likeResult.error)throw likeResult.error;
   if(commentResult.error)throw commentResult.error;
   const likeRows=likeResult.data||[],commentRows=commentResult.data||[];
-  cloudCaptures=data.map((row,index)=>{
+  const page=data.map(row=>{
     const author=authors.get(row.user_id)||{};
     const liked=likeRows.some(like=>like.capture_id===row.id&&like.user_id===authUser.id);
     const photo=signed?.find(item=>item.path===row.image_path)?.signedUrl||'';
     return {id:row.id,cloudId:row.id,userId:row.user_id,name:row.common_name,scientific:row.scientific_name,kind:row.animal_group,habitat:row.habitat,country:row.country,place:[row.place,row.country].filter(Boolean).join(', ')||'Ubicación no indicada',capturedOn:row.captured_on,notes:row.notes,imagePath:row.image_path,imageUrl:photo,photoWidth:row.image_width,photoHeight:row.image_height,identificationSource:row.identification_source||'manual',identificationConfidence:row.identification_confidence,visibility:row.visibility,createdAt:row.created_at,user:author.display_name||author.username||'Explorador',initial:(author.display_name||author.username||'F').slice(0,1).toUpperCase(),ago:niceDate(row.captured_on),likes:likeRows.filter(like=>like.capture_id===row.id).length,comments:commentRows.filter(comment=>comment.capture_id===row.id).length,liked,following:followedIds.has(row.user_id),demo:false,palette:'linear-gradient(145deg,#dce9d7,#799477)'};
   });
+  cloudCaptures=append?[...cloudCaptures,...page.filter(item=>!cloudCaptures.some(existing=>existing.id===item.id))]:page;
+  cloudCapturesOffset=start+data.length;
+  cloudCapturesHasMore=data.length===40;
 }
 async function refreshSocialCounts() {
   if(!authUser)return;
@@ -687,7 +697,7 @@ function updateLocalSyncButton(){
 async function handleAuthSession(session) {
   const nextUser=session?.user||null;
   const changed=authUser?.id!==nextUser?.id;
-  if(changed){cloudCaptures=[];followedIds=new Set();renderAll();}
+  if(changed){cloudCaptures=[];cloudCapturesOffset=0;cloudCapturesHasMore=false;cloudCapturesLoadingMore=false;followedIds=new Set();renderAll();}
   authUser=nextUser;
   if(!authUser){cloudCaptures=[];followedIds=new Set();notifications=[];updateNotificationBadge();updateAccountUI();renderAll();return}
   try {
@@ -1189,6 +1199,13 @@ async function submitComment(event) {
 document.querySelector('#today-label').textContent=new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date()).toLocaleUpperCase('es');
 document.querySelector('#search-input').addEventListener('input',renderSpecies);
 document.querySelector('#show-more-species').addEventListener('click',()=>{collectionVisibleCount+=COLLECTION_PAGE_SIZE;renderSpecies(false)});
+document.querySelector('#explore-load-more').addEventListener('click',async event=>{
+  if(cloudCapturesLoadingMore)return;
+  cloudCapturesLoadingMore=true;event.currentTarget.disabled=true;event.currentTarget.textContent='Cargando capturas…';
+  try{await loadCloudCaptures({append:true});renderAll()}
+  catch{notify('No se pudieron cargar más capturas. Comprueba tu conexión e inténtalo de nuevo.')}
+  finally{cloudCapturesLoadingMore=false;renderExplore()}
+});
 document.querySelector('#add-species').addEventListener('click',openAddSpecies);
 document.querySelector('#species-add-form').addEventListener('submit',submitCustomSpecies);
 form.elements.name.addEventListener('input',updateCaptureSpeciesSuggestions);
