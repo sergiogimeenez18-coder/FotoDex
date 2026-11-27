@@ -57,6 +57,12 @@ let cloudCapturesOffset = 0;
 let cloudCapturesHasMore = false;
 let cloudCapturesLoadingMore = false;
 let profileCloudCaptures = [];
+let profileCloudCaptureOffset = 0;
+let profileCloudCaptureHasMore = false;
+let profileCloudCaptureTotal = 0;
+let profileCloudCaptureLoading = false;
+let profileCaptureLoadRun = 0;
+let activePublicProfile = null;
 let activeCommunityCapture = null;
 let activePublicProfileId = null;
 let notifications = [];
@@ -403,23 +409,53 @@ async function renderPeople() {
   const people=[...new Map([...(usernames.data||[]),...(names.data||[])].filter(person=>person.id!==authUser.id).map(person=>[person.id,person])).values()];
   list.innerHTML=people.length?people.map(person=>`<article class="person-result"><span class="person-avatar">${esc((person.display_name||person.username||'F').slice(0,1).toUpperCase())}</span><button type="button" class="person-copy person-open" data-open-profile="${esc(person.id)}"><strong>${esc(person.display_name||'Explorador FotoDex')}</strong><small>@${esc(person.username)}</small>${person.bio?`<p>${esc(person.bio)}</p>`:''}<span class="person-open-hint">Ver perfil y capturas →</span></button><button class="follow-button" data-follow-user="${esc(person.id)}">${followedIds.has(person.id)?'Siguiendo':'Seguir'}</button></article>`).join(''):'<div class="empty-state"><strong>No encontramos exploradores</strong>Prueba con otro nombre o usuario.</div>';
 }
+function mapExplorerCaptures(rows,profile,signed){
+  const imageFor=path=>signed?.find(entry=>entry.path===path)?.signedUrl||'';
+  return rows.map(row=>({id:row.id,cloudId:row.id,userId:row.user_id,name:row.common_name,scientific:row.scientific_name,kind:row.animal_group,habitat:row.habitat,country:row.country,place:[row.place,row.country].filter(Boolean).join(', ')||'Ubicación no indicada',capturedOn:row.captured_on,notes:row.notes,imagePath:row.image_path,imageUrl:imageFor(row.image_path),photoWidth:row.image_width,photoHeight:row.image_height,identificationSource:row.identification_source||'manual',identificationConfidence:row.identification_confidence,visibility:row.visibility,createdAt:row.created_at,user:profile.display_name||profile.username,initial:(profile.display_name||profile.username||'F').slice(0,1).toUpperCase(),ago:niceDate(row.captured_on),likes:0,comments:0,liked:false,following:followedIds.has(row.user_id),demo:false,palette:'linear-gradient(145deg,#dce9d7,#799477)'}));
+}
+function renderExplorerProfileCaptures(){
+  const list=document.querySelector('#explorer-profile-captures'),button=document.querySelector('#explorer-profile-more');if(!list||!button)return;
+  list.innerHTML=profileCloudCaptures.length?profileCloudCaptures.map(communityCard).join(''):'<div class="empty-state">No hay capturas visibles para ti por ahora.</div>';
+  button.classList.toggle('hidden',!profileCloudCaptureHasMore);button.disabled=profileCloudCaptureLoading;button.textContent=profileCloudCaptureLoading?'Cargando capturas…':'Mostrar más capturas';
+}
+async function loadMoreExplorerProfileCaptures(){
+  if(!activePublicProfileId||!profileCloudCaptureHasMore||profileCloudCaptureLoading)return;
+  const profileId=activePublicProfileId,run=profileCaptureLoadRun,start=profileCloudCaptureOffset,button=document.querySelector('#explorer-profile-more');
+  profileCloudCaptureLoading=true;renderExplorerProfileCaptures();
+  try{
+    const fields='id,user_id,common_name,scientific_name,animal_group,habitat,country,place,captured_on,notes,image_path,image_width,image_height,identification_source,identification_confidence,visibility,created_at';
+    const {data,error}=await supabaseClient.from('captures').select(fields).eq('user_id',profileId).order('created_at',{ascending:false}).range(start,start+23);
+    if(error)throw error;
+    if(run!==profileCaptureLoadRun||activePublicProfileId!==profileId)return;
+    const rows=data||[],paths=rows.map(row=>row.image_path),signed=paths.length?await supabaseClient.storage.from('captures').createSignedUrls(paths,3600):{data:[]};
+    if(signed.error)throw signed.error;
+    if(run!==profileCaptureLoadRun||activePublicProfileId!==profileId)return;
+    const page=mapExplorerCaptures(rows,activePublicProfile,signed.data||[]),known=new Set(profileCloudCaptures.map(item=>item.id));
+    profileCloudCaptures=[...profileCloudCaptures,...page.filter(item=>!known.has(item.id))];profileCloudCaptureOffset=start+rows.length;profileCloudCaptureHasMore=rows.length===24;
+    renderExplorerProfileCaptures();
+  }catch{if(run===profileCaptureLoadRun)notify('No se pudieron cargar más capturas del perfil. Comprueba tu conexión.')}
+  finally{if(run===profileCaptureLoadRun){profileCloudCaptureLoading=false;renderExplorerProfileCaptures()}}
+}
 async function openExplorerProfile(id){
   if(!authUser||!supabaseClient){setAuthMode('signin');modal(document.querySelector('#auth-modal'),true);setAuthMessage('Inicia sesión para ver los perfiles de la comunidad.');return}
-  activePublicProfileId=id;profileCloudCaptures=[];
+  activePublicProfileId=id;activePublicProfile=null;profileCaptureLoadRun++;profileCloudCaptureLoading=false;profileCloudCaptureOffset=0;profileCloudCaptureHasMore=false;profileCloudCaptureTotal=0;profileCloudCaptures=[];
   const content=document.querySelector('#explorer-profile-content');content.innerHTML='<div class="empty-state">Cargando perfil y capturas compartidas…</div>';modal(document.querySelector('#explorer-profile-modal'),true);
-  const [profileResult,capturesResult,followersResult]=await Promise.all([
+  const [profileResult,capturesResult,followersResult,captureCountResult]=await Promise.all([
     supabaseClient.from('profiles').select('id,username,display_name,bio').eq('id',id).maybeSingle(),
-    supabaseClient.from('captures').select('id,user_id,common_name,scientific_name,animal_group,habitat,country,place,captured_on,notes,image_path,image_width,image_height,identification_source,identification_confidence,visibility,created_at').eq('user_id',id).order('created_at',{ascending:false}).limit(24),
-    supabaseClient.from('follows').select('follower_id',{count:'exact',head:true}).eq('followed_id',id)
+    supabaseClient.from('captures').select('id,user_id,common_name,scientific_name,animal_group,habitat,country,place,captured_on,notes,image_path,image_width,image_height,identification_source,identification_confidence,visibility,created_at').eq('user_id',id).order('created_at',{ascending:false}).range(0,23),
+    supabaseClient.from('follows').select('follower_id',{count:'exact',head:true}).eq('followed_id',id),
+    supabaseClient.from('captures').select('id',{count:'exact',head:true}).eq('user_id',id)
   ]);
   if(activePublicProfileId!==id)return;
   if(profileResult.error||!profileResult.data||capturesResult.error){content.innerHTML='<div class="empty-state"><strong>No se pudo abrir este perfil</strong>Prueba de nuevo dentro de un momento.</div>';return}
-  const profile=profileResult.data,rows=capturesResult.data||[];
+  const profile=profileResult.data,rows=capturesResult.data||[];activePublicProfile=profile;profileCloudCaptureTotal=Math.max(captureCountResult.count??rows.length,rows.length);profileCloudCaptureOffset=rows.length;profileCloudCaptureHasMore=rows.length===24;
   const paths=rows.map(row=>row.image_path);
   const signed=paths.length?await supabaseClient.storage.from('captures').createSignedUrls(paths,3600):{data:[]};
-  const imageFor=path=>signed.data?.find(entry=>entry.path===path)?.signedUrl||'';
-  profileCloudCaptures=rows.map(row=>({id:row.id,cloudId:row.id,userId:row.user_id,name:row.common_name,scientific:row.scientific_name,kind:row.animal_group,habitat:row.habitat,country:row.country,place:[row.place,row.country].filter(Boolean).join(', ')||'Ubicación no indicada',capturedOn:row.captured_on,notes:row.notes,imagePath:row.image_path,imageUrl:imageFor(row.image_path),photoWidth:row.image_width,photoHeight:row.image_height,identificationSource:row.identification_source||'manual',identificationConfidence:row.identification_confidence,visibility:row.visibility,createdAt:row.created_at,user:profile.display_name||profile.username,initial:(profile.display_name||profile.username||'F').slice(0,1).toUpperCase(),ago:niceDate(row.captured_on),likes:0,comments:0,liked:false,following:followedIds.has(id),demo:false,palette:'linear-gradient(145deg,#dce9d7,#799477)'}));
-  content.innerHTML=`<div class="explorer-profile-heading"><span class="person-avatar">${esc((profile.display_name||profile.username||'F').slice(0,1).toUpperCase())}</span><div><p class="eyebrow">PERFIL DE EXPLORADOR</p><h2>${esc(profile.display_name||'Explorador FotoDex')}</h2><p class="profile-handle">@${esc(profile.username)}</p></div></div><p class="explorer-profile-bio">${esc(profile.bio||'Este explorador todavía no ha añadido una biografía.')}</p><div class="explorer-profile-stats"><strong>${followersResult.count??0}</strong> seguidores <span>·</span><strong>${profileCloudCaptures.length}</strong> capturas visibles</div>${id!==authUser.id?`<button class="follow-button explorer-profile-follow" id="explorer-profile-follow" data-follow-user="${esc(id)}">${followedIds.has(id)?'Siguiendo':'Seguir'}</button>`:''}<div class="section-heading"><div><p class="eyebrow">CAPTURAS</p><h3>Lo que comparte contigo</h3></div></div><div class="capture-list">${profileCloudCaptures.length?profileCloudCaptures.map(communityCard).join(''):'<div class="empty-state">No hay capturas visibles para ti por ahora.</div>'}</div>`;
+  if(activePublicProfileId!==id)return;
+  if(signed.error){content.innerHTML='<div class="empty-state"><strong>No se pudieron cargar las fotografías</strong>Prueba de nuevo dentro de un momento.</div>';return}
+  profileCloudCaptures=mapExplorerCaptures(rows,profile,signed.data||[]);
+  content.innerHTML=`<div class="explorer-profile-heading"><span class="person-avatar">${esc((profile.display_name||profile.username||'F').slice(0,1).toUpperCase())}</span><div><p class="eyebrow">PERFIL DE EXPLORADOR</p><h2>${esc(profile.display_name||'Explorador FotoDex')}</h2><p class="profile-handle">@${esc(profile.username)}</p></div></div><p class="explorer-profile-bio">${esc(profile.bio||'Este explorador todavía no ha añadido una biografía.')}</p><div class="explorer-profile-stats"><strong>${followersResult.count??0}</strong> seguidores <span>·</span><strong>${profileCloudCaptureTotal}</strong> capturas visibles</div>${id!==authUser.id?`<button class="follow-button explorer-profile-follow" id="explorer-profile-follow" data-follow-user="${esc(id)}">${followedIds.has(id)?'Siguiendo':'Seguir'}</button>`:''}<div class="section-heading"><div><p class="eyebrow">CAPTURAS</p><h3>Lo que comparte contigo</h3></div></div><div class="capture-list" id="explorer-profile-captures"></div><button type="button" class="text-button hidden" id="explorer-profile-more">Mostrar más capturas</button>`;
+  renderExplorerProfileCaptures();
 }
 function renderAll() {
   clearURLs(); updateCounts(); setOptions();
@@ -1373,6 +1409,8 @@ document.addEventListener('click',async event=>{
   if(notificationProfile){modal(document.querySelector('#notifications-modal'),false);await openExplorerProfile(notificationProfile.dataset.notificationProfile);return}
   const saveVisibility=event.target.closest('[data-save-visibility]');
   if(saveVisibility){await updateCaptureVisibility(saveVisibility.dataset.saveVisibility,saveVisibility);return}
+  const profileMore=event.target.closest('#explorer-profile-more');
+  if(profileMore){await loadMoreExplorerProfileCaptures();return}
   const openProfile=event.target.closest('[data-open-profile]');
   if(openProfile){await openExplorerProfile(openProfile.dataset.openProfile);return}
   const comments=event.target.closest('[data-open-comments]');
