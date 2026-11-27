@@ -44,6 +44,7 @@ let captures = [];
 const COLLECTION_PAGE_SIZE = 48;
 let collectionVisibleCount = COLLECTION_PAGE_SIZE;
 let activePhoto = null;
+let pendingCaptureSpecies = null;
 let coordinates = null;
 let editingId = null;
 let previewURL = null;
@@ -738,6 +739,7 @@ async function signOut() {
 
 function resetEditor() {
   form.reset(); activePhoto = null; coordinates = null; editingId = null;
+  pendingCaptureSpecies = null;
   hideCaptureSpeciesSuggestions();
   aiCandidates=[]; identificationSource='manual'; identificationConfidence=null;
   document.querySelector('#ai-results').replaceChildren();document.querySelector('#identify-photo').disabled=false;
@@ -749,6 +751,7 @@ function showChoice() {
   resetEditor(); choicePanel.classList.remove('hidden'); editorPanel.classList.add('hidden'); modal(captureModal,true);
 }
 function showEditor(photo, existing=null) {
+  const preset=!existing?pendingCaptureSpecies:null;
   activePhoto=photo; editingId=existing?.id||null; coordinates=existing?.coordinates||null;
   hideCaptureSpeciesSuggestions();
   identificationSource=existing?.identificationSource||'manual';identificationConfidence=existing?.identificationConfidence??null;aiCandidates=[];document.querySelector('#ai-results').replaceChildren();
@@ -756,8 +759,8 @@ function showEditor(photo, existing=null) {
   if(previewURL) URL.revokeObjectURL(previewURL);
   previewURL=URL.createObjectURL(photo.blob); document.querySelector('#photo-preview').src=previewURL;
   document.querySelector('#photo-size').textContent='Foto optimizada · '+Math.max(1,Math.round(photo.blob.size/1024)).toLocaleString('es-ES')+' KB · '+photo.width+' × '+photo.height+' px';
-  form.elements.name.value=existing?.name||''; form.elements.scientific.value=existing?.scientific||'';
-  form.elements.kind.value=existing?.kind||''; form.elements.habitat.value=existing?.habitat||'';
+  form.elements.name.value=existing?.name||preset?.name||'';form.elements.scientific.value=existing?.scientific||preset?.scientific||'';
+  form.elements.kind.value=existing?.kind||preset?.kind||'';form.elements.habitat.value=existing?.habitat||preset?.habitat||'';
   form.elements.country.value=existing?.country||''; form.elements.place.value=existing?.place||'';
   form.elements.notes.value=existing?.notes||'';form.elements.date.value=existing?.capturedOn||isoToday();
   const today=isoToday();form.elements.date.max=existing?.capturedOn>today?existing.capturedOn:today;
@@ -984,8 +987,14 @@ function showSpeciesDetails(name) {
     <div class="taxonomy-lookup"><button type="button" class="identify-button" data-lookup-taxonomy="${esc(item.name)}">${scientificFor(item)?'Consultar otra coincidencia':'Buscar nombre científico en GBIF'}</button><div id="taxonomy-lookup-results" aria-live="polite"></div></div>
     <p class="privacy-note">Las coincidencias taxonómicas son sugerencias de GBIF y conviene revisarlas.</p>
     ${item.capture&&!scientificFor(item)?'<p class="privacy-note">Tu captura aún no tiene nombre científico. Puedes completarlo en la ficha.</p>':''}
-    ${item.capture||item.isCustom?`<div class="detail-actions">${item.capture?`<button class="edit-button" data-open-capture="${esc(item.capture.id)}">${!scientificFor(item)?'Completar ficha':'Ver mi captura'}</button>`:''}${item.isCustom&&!item.seen?`<button class="edit-button" data-edit-custom-species="${esc(item.name)}">Editar especie</button>`:''}${item.isCustom?`<button class="delete-button" data-remove-custom-species="${esc(item.name)}">Quitar de mi lista</button>`:''}</div>`:''}`;
+    ${item.capture||item.isCustom||!item.seen?`<div class="detail-actions">${!item.seen?`<button class="edit-button" data-start-species-capture="${esc(item.name)}">Capturar esta especie</button>`:''}${item.capture?`<button class="edit-button" data-open-capture="${esc(item.capture.id)}">${!scientificFor(item)?'Completar ficha':'Ver mi captura'}</button>`:''}${item.isCustom&&!item.seen?`<button class="edit-button" data-edit-custom-species="${esc(item.name)}">Editar especie</button>`:''}${item.isCustom?`<button class="delete-button" data-remove-custom-species="${esc(item.name)}">Quitar de mi lista</button>`:''}</div>`:''}`;
   modal(detailModal,true);
+}
+function startSpeciesCapture(name){
+  const item=entries().find(species=>taxonKey(species.name)===taxonKey(name));if(!item)return;
+  modal(detailModal,false);showChoice();
+  const habitat=item.capture?.habitat||item.habitat||'';
+  pendingCaptureSpecies={name:item.name,scientific:scientificFor(item)==='Nombre científico pendiente'?'':scientificFor(item),kind:item.kind,habitat:habitat==='Hábitat pendiente'?'':habitat};
 }
 function taxonomyDetailsMarkup(item){
   const taxon=taxonomyCache[taxonKey(item.name)];if(!taxon)return '';
@@ -1141,7 +1150,10 @@ document.querySelector('#reset-filters').addEventListener('click',()=>{
 });
 document.querySelector('#take-photo').addEventListener('click',()=>pickPhoto(true));
 document.querySelector('#choose-photo').addEventListener('click',()=>pickPhoto(false));
-document.querySelector('#back-to-choice').addEventListener('click',()=>{choicePanel.classList.remove('hidden');editorPanel.classList.add('hidden');resetEditor()});
+document.querySelector('#back-to-choice').addEventListener('click',()=>{
+  const preset=pendingCaptureSpecies?{...pendingCaptureSpecies,name:form.elements.name.value||pendingCaptureSpecies.name,scientific:form.elements.scientific.value,kind:form.elements.kind.value||pendingCaptureSpecies.kind,habitat:form.elements.habitat.value}:null;
+  choicePanel.classList.remove('hidden');editorPanel.classList.add('hidden');resetEditor();pendingCaptureSpecies=preset;
+});
 document.querySelector('#use-location').addEventListener('click',useLocation);
 document.querySelector('#identify-photo').addEventListener('click',identifyAnimal);
 form.addEventListener('submit',saveCapture);
@@ -1201,6 +1213,8 @@ document.addEventListener('click',async event=>{
   if(openSpecies){showSpeciesDetails(openSpecies.dataset.openSpecies);return}
   const addCommunitySpecies=event.target.closest('[data-add-community-species]');
   if(addCommunitySpecies){addCommunitySpeciesToCollection(addCommunitySpecies.dataset.addCommunitySpecies);return}
+  const startSpecies=event.target.closest('[data-start-species-capture]');
+  if(startSpecies){startSpeciesCapture(startSpecies.dataset.startSpeciesCapture);return}
   const share=event.target.closest('[data-share-capture]');
   if(share){await shareCapture(share.dataset.shareCapture);return}
   const remove=event.target.closest('[data-delete-capture]');
