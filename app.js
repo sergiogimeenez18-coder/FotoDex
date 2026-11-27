@@ -323,8 +323,8 @@ function renderExplore() {
   const peopleMode=exploreMode==='people';
   document.querySelector('#explore-captures-panel').classList.toggle('hidden',peopleMode);
   document.querySelector('#explore-people-panel').classList.toggle('hidden',!peopleMode);
-  document.querySelector('#explore-filter-button').classList.toggle('hidden',peopleMode);
-  const filters=document.querySelector('#explore-filters');filters.classList.toggle('hidden',peopleMode);if(peopleMode)filters.classList.remove('filters-open');
+  const filterButton=document.querySelector('#explore-filter-button');filterButton.classList.toggle('hidden',peopleMode);
+  const filters=document.querySelector('#explore-filters');filters.classList.toggle('hidden',peopleMode);if(peopleMode){filters.classList.remove('filters-open');filterButton.setAttribute('aria-expanded','false');filterButton.setAttribute('aria-label','Mostrar filtros')}
   document.querySelectorAll('[data-explore-mode]').forEach(button=>button.classList.toggle('selected',button.dataset.exploreMode===exploreMode));
   if(peopleMode){renderPeople();return}
   const term = norm(document.querySelector('#explore-search').value);
@@ -342,6 +342,9 @@ function renderExplore() {
     const dateA=Date.parse(a.createdAt||a.capturedOn||'')||0,dateB=Date.parse(b.createdAt||b.capturedOn||'')||0;
     return dateB-dateA||(position.get(a.id)||0)-(position.get(b.id)||0);
   });
+  document.querySelector('#explore-results-count').textContent=sharedCloud.length?`${visible.length} ${visible.length===1?'captura':'capturas'} disponibles`:`${visible.length} ${visible.length===1?'captura':'capturas'} de ejemplo`;
+  const hasFilters=Boolean(term)||group!=='todos'||habitat!=='todos'||country!=='todos'||period!=='all'||order!=='recent';
+  document.querySelector('#explore-reset-filters').classList.toggle('hidden',!hasFilters);
   document.querySelector('#explore-list').innerHTML = visible.length ? visible.map(communityCard).join('') : '<div class="empty-state"><strong>No encontramos esa observación</strong>Prueba con otro término.</div>';
 }
 function updateExploreFilterOptions(items){
@@ -1130,7 +1133,10 @@ document.querySelector('#species-name-suggestions').addEventListener('keydown',e
   else if(event.key==='ArrowUp'&&index>0){options[index-1]?.focus();event.preventDefault()}
 });
 document.querySelector('#explore-search').addEventListener('input',renderExplore);
-document.querySelector('#explore-filter-button').addEventListener('click',()=>document.querySelector('#explore-filters').classList.toggle('filters-open'));
+document.querySelector('#explore-filter-button').addEventListener('click',event=>{const open=document.querySelector('#explore-filters').classList.toggle('filters-open');event.currentTarget.setAttribute('aria-expanded',String(open));event.currentTarget.setAttribute('aria-label',open?'Ocultar filtros':'Mostrar filtros')});
+document.querySelector('#explore-reset-filters').addEventListener('click',()=>{
+  document.querySelector('#explore-search').value='';document.querySelector('#explore-group-filter').value='todos';document.querySelector('#explore-habitat-filter').value='todos';document.querySelector('#explore-country-filter').value='todos';document.querySelector('#explore-period').value='all';document.querySelector('#explore-sort').value='recent';renderExplore();
+});
 ['explore-group-filter','explore-habitat-filter','explore-country-filter','explore-period','explore-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderExplore));
 ['status-filter','habitat-filter','species-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderSpecies));
 document.querySelector('#country-filter').addEventListener('input',renderSpecies);
