@@ -815,7 +815,7 @@ function showEditor(photo, existing=null) {
   choicePanel.classList.add('hidden'); editorPanel.classList.remove('hidden');
   if(previewURL) URL.revokeObjectURL(previewURL);
   previewURL=URL.createObjectURL(photo.blob); document.querySelector('#photo-preview').src=previewURL;
-  document.querySelector('#photo-size').textContent='Foto optimizada · '+Math.max(1,Math.round(photo.blob.size/1024)).toLocaleString('es-ES')+' KB · '+photo.width+' × '+photo.height+' px';
+  document.querySelector('#photo-size').textContent='JPEG optimizado · '+Math.max(1,Math.round(photo.blob.size/1024)).toLocaleString('es-ES')+' / 1.465 KB · '+photo.width+' × '+photo.height+' px';
   form.elements.name.value=existing?.name||preset?.name||'';form.elements.scientific.value=existing?.scientific||preset?.scientific||'';
   form.elements.kind.value=existing?.kind||preset?.kind||'';form.elements.habitat.value=existing?.habitat||preset?.habitat||'';
   form.elements.country.value=existing?.country||''; form.elements.place.value=existing?.place||'';
@@ -867,18 +867,19 @@ function compressPhoto(file) {
       const maxEdge=1920,maxBytes=1_500_000,qualities=[0.82,0.76,0.70],canvas=document.createElement('canvas');
       let scale=Math.min(1,maxEdge/Math.max(img.width,img.height)),blob=null;
       try{
-        for(let pass=0;pass<5;pass++){
+        for(let pass=0;pass<10;pass++){
           canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
           const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw new Error('Canvas unavailable');
           ctx.fillStyle='#f5f7f2';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
           for(const quality of qualities){
             blob=await new Promise(done=>canvas.toBlob(done,'image/jpeg',quality));
             if(!blob)throw new Error('Compression failed');
-            if(blob.size<=maxBytes||(pass===4&&quality===0.70))break;
+            if(blob.size<=maxBytes)break;
           }
-          if(blob.size<=maxBytes||pass===4)break;
-          scale*=0.88;
+          if(blob.size<=maxBytes)break;
+          scale*=pass<5?0.90:0.82;
         }
+        if(!blob||blob.size>maxBytes)throw new Error('Compression target not reached');
         URL.revokeObjectURL(source);resolve({blob,width:canvas.width,height:canvas.height});
       }catch(error){URL.revokeObjectURL(source);reject(error)}
     };
