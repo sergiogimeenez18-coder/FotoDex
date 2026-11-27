@@ -280,11 +280,17 @@ function updateCounts() {
   document.querySelector('#catalog-count').textContent = all.length;
 }
 function setOptions() {
+  const species=entries();
   const habitatSelect = document.querySelector('#habitat-filter');
   const oldHabitat = habitatSelect.value;
-  const habitats = [...new Set(entries().map(item => item.capture?.habitat || item.habitat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+  const habitats = [...new Set(species.map(item => item.capture?.habitat || item.habitat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
   habitatSelect.innerHTML = '<option value="todos">Todos los hábitats</option>' + habitats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
   if (habitats.includes(oldHabitat)) habitatSelect.value = oldHabitat;
+  [['#class-filter','className','Todas las clases'],['#order-filter','order','Todos los órdenes'],['#family-filter','family','Todas las familias']].forEach(([selector,field,label])=>{
+    const select=document.querySelector(selector),old=select.value,values=[...new Set(species.map(item=>taxonomyCache[taxonKey(item.name)]?.[field]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+    select.innerHTML=`<option value="todos">${label}</option>`+values.map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('');
+    if(values.includes(old))select.value=old;
+  });
   const countries = [...new Set(captures.map(x=>x.country).filter(Boolean))];
   document.querySelector('#country-filter-options').innerHTML = countries.map(x=>`<option value="${esc(x)}"></option>`).join('');
 }
@@ -293,6 +299,7 @@ function renderSpecies(resetPage=true) {
   const type = document.querySelector('.chip.selected[data-filter]')?.dataset.filter || 'todas';
   const status = document.querySelector('#status-filter').value;
   const habitat = document.querySelector('#habitat-filter').value;
+  const className=document.querySelector('#class-filter').value,orderName=document.querySelector('#order-filter').value,family=document.querySelector('#family-filter').value;
   const country = norm(document.querySelector('#country-filter').value);
   const sort = document.querySelector('#species-sort').value;
   const term = norm(document.querySelector('#search-input').value);
@@ -300,10 +307,13 @@ function renderSpecies(resetPage=true) {
     const h = item.capture?.habitat || item.habitat || '';
     const c = item.capture?.country || '';
     const missingScientific=Boolean(item.capture&&!scientificFor(item.capture));
-    const text = norm([item.name,item.scientific,item.kind,h,c].join(' '));
+    const taxon=taxonomyCache[taxonKey(item.name)]||{};
+    const text = norm([item.name,item.scientific,item.kind,h,c,taxon.className,taxon.order,taxon.family].join(' '));
     const statusMatch=status==='todas'||(status==='capturadas'?item.seen:status==='pendientes'?!item.seen:missingScientific);
     return (type==='todas'||type===item.kind) && statusMatch
-      && (habitat==='todos'||h===habitat) && (!country||norm(c).includes(country)) && text.includes(term);
+      && (habitat==='todos'||h===habitat) && (className==='todos'||taxon.className===className)
+      && (orderName==='todos'||taxon.order===orderName) && (family==='todos'||taxon.family===family)
+      && (!country||norm(c).includes(country)) && text.includes(term);
   });
   filtered.sort((a,b)=>{
     if(sort==='name')return a.name.localeCompare(b.name,'es',{sensitivity:'base'});
@@ -431,7 +441,7 @@ function submitCustomSpecies(event){
   else catalog.push(customCatalogItem(item));
   try{localStorage.setItem('fotodex-taxonomy-cache-v1',JSON.stringify(taxonomyCache))}catch{}
   editingCustomSpeciesName='';form.reset();setSpeciesFormMode('add');modal(document.querySelector('#species-add-modal'),false);
-  document.querySelector('#search-input').value=name;document.querySelector('#status-filter').value='todas';document.querySelector('#habitat-filter').value='todos';document.querySelector('#country-filter').value='';document.querySelector('#species-sort').value='name';document.querySelectorAll('.chip[data-filter]').forEach(chip=>chip.classList.toggle('selected',chip.dataset.filter==='todas'));
+  document.querySelector('#search-input').value=name;document.querySelector('#status-filter').value='todas';document.querySelector('#habitat-filter').value='todos';document.querySelector('#class-filter').value='todos';document.querySelector('#order-filter').value='todos';document.querySelector('#family-filter').value='todos';document.querySelector('#country-filter').value='';document.querySelector('#species-sort').value='name';document.querySelectorAll('.chip[data-filter]').forEach(chip=>chip.classList.toggle('selected',chip.dataset.filter==='todas'));
   collectionVisibleCount=COLLECTION_PAGE_SIZE;renderAll();if(editing)showSpeciesDetails(name);notify(editing?'Ficha de especie actualizada.':`${name} añadida a tu lista.`);
 }
 async function exportBackup(){
@@ -1138,7 +1148,7 @@ document.querySelector('#explore-reset-filters').addEventListener('click',()=>{
   document.querySelector('#explore-search').value='';document.querySelector('#explore-group-filter').value='todos';document.querySelector('#explore-habitat-filter').value='todos';document.querySelector('#explore-country-filter').value='todos';document.querySelector('#explore-period').value='all';document.querySelector('#explore-sort').value='recent';renderExplore();
 });
 ['explore-group-filter','explore-habitat-filter','explore-country-filter','explore-period','explore-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderExplore));
-['status-filter','habitat-filter','species-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderSpecies));
+['status-filter','habitat-filter','class-filter','order-filter','family-filter','species-sort'].forEach(id=>document.querySelector('#'+id).addEventListener('change',renderSpecies));
 document.querySelector('#country-filter').addEventListener('input',renderSpecies);
 document.querySelectorAll('.chip[data-filter]').forEach(chip=>chip.addEventListener('click',()=>{
   document.querySelectorAll('.chip[data-filter]').forEach(item=>item.classList.remove('selected')); chip.classList.add('selected'); renderSpecies();
@@ -1149,6 +1159,7 @@ document.querySelector('#reset-filters').addEventListener('click',()=>{
   document.querySelector('#search-input').value='';
   document.querySelector('#status-filter').value='todas';
   document.querySelector('#habitat-filter').value='todos';
+  document.querySelector('#class-filter').value='todos';document.querySelector('#order-filter').value='todos';document.querySelector('#family-filter').value='todos';
   document.querySelector('#country-filter').value='';
   document.querySelector('#species-sort').value='recent';
   document.querySelectorAll('.chip[data-filter]').forEach(chip=>chip.classList.toggle('selected',chip.dataset.filter==='todas'));
