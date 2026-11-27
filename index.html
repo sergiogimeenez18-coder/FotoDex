@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f5f7f2" />
+    <meta name="theme-color" content="#111713" />
     <meta name="description" content="Explora la naturaleza. Fotografía, identifica y colecciona animales." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+    <script>try{const theme=localStorage.getItem('fotodex-theme');if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme}catch{}</script>
     <link rel="stylesheet" href="./styles.css" />
     <title>FotoDex — Tu naturaleza, en colección</title>
   </head>
@@ -14,7 +15,7 @@
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="#inicio" aria-label="FotoDex inicio"><span class="brand-mark">✳</span><span>Foto<span>Dex</span></span></a>
-        <div class="topbar-actions"><button class="icon-button install-button hidden" id="install-app" type="button" aria-label="Instalar FotoDex"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg><span>Instalar</span></button><button class="icon-button notification" id="notification-open" type="button" aria-label="Notificaciones"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><i id="notification-dot" class="hidden"></i></button></div>
+        <div class="topbar-actions"><button class="icon-button install-button hidden" id="install-app" type="button" aria-label="Instalar FotoDex"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg><span>Instalar</span></button><button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar a tema claro" title="Cambiar a tema claro"><span id="theme-icon" aria-hidden="true">☀</span></button><button class="icon-button notification" id="notification-open" type="button" aria-label="Notificaciones"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><i id="notification-dot" class="hidden"></i></button></div>
       </header>
 
       <main id="main-content">

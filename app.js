@@ -175,6 +175,15 @@ function notify(message) {
   el.textContent = message; el.classList.add('show');
   clearTimeout(notify.timer); notify.timer = setTimeout(() => el.classList.remove('show'), 2800);
 }
+function applyTheme(theme,persist=true){
+  const selected=theme==='light'?'light':'dark';document.documentElement.dataset.theme=selected;
+  const dark=selected==='dark',button=document.querySelector('#theme-toggle'),icon=document.querySelector('#theme-icon'),meta=document.querySelector('meta[name="theme-color"]');
+  if(button){const label=dark?'Cambiar a tema claro':'Cambiar a tema oscuro';button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(dark));button.title=label}
+  if(icon)icon.textContent=dark?'☀':'☾';if(meta)meta.content=dark?'#111713':'#f5f7f2';
+  if(persist)try{localStorage.setItem('fotodex-theme',selected)}catch{}
+}
+applyTheme(document.documentElement.dataset.theme||'dark',false);
+document.querySelector('#theme-toggle').addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
 function modal(el, open) { el.classList.toggle('open', open); el.setAttribute('aria-hidden', String(!open)); }
 let lightboxReturnFocus=null;
 function openPhotoLightbox(src,name){
