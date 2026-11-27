@@ -885,10 +885,10 @@ function showCaptureDetails(id) {
   const src=imageURL(item), place=[item.place,item.country].filter(Boolean).join(', ')||'Ubicación no indicada';
   document.querySelector('#species-detail-content').innerHTML=`
     <div class="detail-photo">${detailPhotoMarkup(src,item.name)}</div>
-    <p class="eyebrow">TU OBSERVACIÓN · ${esc(niceDate(item.capturedOn))}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(scientificFor(item)||'Nombre científico pendiente')}</p>${identificationInfo(item)}
+    <p class="eyebrow">TU OBSERVACIÓN · ${esc(niceDate(item.capturedOn))}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(scientificFor(item)||'Nombre científico pendiente')}</p>${identificationInfo(item)}${taxonomyDetailsMarkup(item)}
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.habitat||'Pendiente')}</strong></div><div><small>UBICACIÓN</small><strong>${esc(place)}</strong></div><div><small>FOTO</small><strong>${item.photoWidth} × ${item.photoHeight} px</strong></div></div>
     ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">${item.cloudSyncPending?'Hay cambios pendientes de sincronizar; la copia de tu cuenta podría estar desactualizada.':item.cloudSynced?'Sincronizada con tu cuenta; la ubicación exacta solo la ves tú.':'Guardada solo en este dispositivo; aún no se sincroniza ni se comparte.'}</p>
-    <div class="detail-actions">${item.cloudSyncPending&&item.cloudUserId===authUser?.id?`<button class="edit-button" data-retry-sync="${esc(item.id)}">Reintentar sincronización</button>`:''}<button class="edit-button" data-edit-capture="${esc(item.id)}">Editar ficha</button><button class="delete-button" data-delete-capture="${esc(item.id)}">Eliminar</button></div>`;
+    <div class="detail-actions">${catalog.some(species=>taxonKey(species.name)===taxonKey(item.name))?`<button class="edit-button" data-open-species="${esc(item.name)}">Ver ficha de especie</button>`:''}${item.cloudSyncPending&&item.cloudUserId===authUser?.id?`<button class="edit-button" data-retry-sync="${esc(item.id)}">Reintentar sincronización</button>`:''}<button class="edit-button" data-edit-capture="${esc(item.id)}">Editar ficha</button><button class="delete-button" data-delete-capture="${esc(item.id)}">Eliminar</button></div>`;
   modal(detailModal,true);
 }
 function showCloudCaptureDetails(id,profileCapture=null) {
@@ -896,10 +896,10 @@ function showCloudCaptureDetails(id,profileCapture=null) {
   const src=imageURL(item),place=[item.place,item.country].filter(Boolean).join(', ')||'Ubicación no indicada';
   document.querySelector('#species-detail-content').innerHTML=`
     <div class="detail-photo">${detailPhotoMarkup(src,item.name)}</div>
-    <p class="eyebrow">CAPTURA COMPARTIDA · ${esc(niceDate(item.capturedOn))}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(item.scientific||'Nombre científico pendiente')}</p>${identificationInfo(item)}
+    <p class="eyebrow">CAPTURA COMPARTIDA · ${esc(niceDate(item.capturedOn))}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(item.scientific||'Nombre científico pendiente')}</p>${identificationInfo(item)}${taxonomyDetailsMarkup(item)}
     <p class="capture-user"><span class="mini-avatar">${esc(item.initial)}</span>${esc(item.user)}</p>
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.habitat||'Pendiente')}</strong></div><div><small>UBICACIÓN</small><strong>${esc(place)}</strong></div><div><small>FOTO</small><strong>${item.photoWidth||'—'} × ${item.photoHeight||'—'} px</strong></div></div>
-    ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p>`;
+    ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p>${catalog.some(species=>taxonKey(species.name)===taxonKey(item.name))?`<div class="detail-actions"><button class="edit-button" data-open-species="${esc(item.name)}">Ver ficha de especie</button></div>`:''}`;
   modal(detailModal,true);
 }
 function showSpeciesDetails(name) {
@@ -1111,6 +1111,8 @@ document.addEventListener('click',async event=>{
   if(open){modal(detailModal,false);showCaptureDetails(open.dataset.openCapture);return}
   const cloudOpen=event.target.closest('[data-cloud-capture]');
   if(cloudOpen){const id=cloudOpen.dataset.cloudCapture,profileCapture=profileCloudCaptures.find(item=>item.id===id);if(profileCapture){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}showCloudCaptureDetails(id,profileCapture);return}
+  const openSpecies=event.target.closest('[data-open-species]');
+  if(openSpecies){showSpeciesDetails(openSpecies.dataset.openSpecies);return}
   const remove=event.target.closest('[data-delete-capture]');
   if(remove){if(!confirm('¿Eliminar esta captura de este dispositivo y de tu cuenta? No se puede deshacer.'))return;try{const item=captures.find(x=>x.id===remove.dataset.deleteCapture);if(item?.cloudSynced&&authUser?.id===item.cloudUserId){const result=await supabaseClient.from('captures').delete().eq('id',item.id);if(result.error)throw result.error;await supabaseClient.storage.from('captures').remove([`${authUser.id}/${item.id}.jpg`]);}await deleteCapture(remove.dataset.deleteCapture);modal(detailModal,false);await refresh();await loadCloudCaptures();renderAll();notify('Captura eliminada.')}catch{notify('No se pudo eliminar la captura.')}return}
   const species=event.target.closest('[data-species]');
