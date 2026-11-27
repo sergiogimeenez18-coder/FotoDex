@@ -215,6 +215,14 @@ function updateCaptureSpeciesSuggestions(){
   list.innerHTML=candidates.map(item=>`<button type="button" class="species-suggestion" data-capture-species="${esc(item.name)}"><span><strong>${esc(item.name)}</strong><small>${esc(scientificFor(item)||kindLabel(item.kind))}</small></span><b>Usar</b></button>`).join('');
   list.classList.toggle('hidden',!candidates.length);
 }
+function hideCaptureSpeciesSuggestions(){const list=document.querySelector('#species-name-suggestions');list.classList.add('hidden');list.replaceChildren()}
+function selectCaptureSpecies(name,returnFocus=false){
+  const item=entries().find(species=>taxonKey(species.name)===taxonKey(name));if(!item)return;
+  const scientific=scientificFor(item),habitat=item.capture?.habitat||item.habitat||'';
+  form.elements.name.value=item.name;form.elements.scientific.value=scientific==='Nombre científico pendiente'?'':scientific;
+  form.elements.kind.value=item.kind;form.elements.habitat.value=habitat==='Hábitat pendiente'?'':habitat;
+  hideCaptureSpeciesSuggestions();if(returnFocus)form.elements.name.focus();
+}
 
 function communityCard(item) {
   return `<article class="capture-card">
@@ -714,7 +722,7 @@ async function signOut() {
 
 function resetEditor() {
   form.reset(); activePhoto = null; coordinates = null; editingId = null;
-  document.querySelector('#species-name-suggestions').classList.add('hidden');document.querySelector('#species-name-suggestions').replaceChildren();
+  hideCaptureSpeciesSuggestions();
   aiCandidates=[]; identificationSource='manual'; identificationConfidence=null;
   document.querySelector('#ai-results').replaceChildren();document.querySelector('#identify-photo').disabled=false;
   if (previewURL) URL.revokeObjectURL(previewURL);
@@ -726,7 +734,7 @@ function showChoice() {
 }
 function showEditor(photo, existing=null) {
   activePhoto=photo; editingId=existing?.id||null; coordinates=existing?.coordinates||null;
-  document.querySelector('#species-name-suggestions').classList.add('hidden');document.querySelector('#species-name-suggestions').replaceChildren();
+  hideCaptureSpeciesSuggestions();
   identificationSource=existing?.identificationSource||'manual';identificationConfidence=existing?.identificationConfidence??null;aiCandidates=[];document.querySelector('#ai-results').replaceChildren();
   choicePanel.classList.add('hidden'); editorPanel.classList.remove('hidden');
   if(previewURL) URL.revokeObjectURL(previewURL);
@@ -735,7 +743,8 @@ function showEditor(photo, existing=null) {
   form.elements.name.value=existing?.name||''; form.elements.scientific.value=existing?.scientific||'';
   form.elements.kind.value=existing?.kind||''; form.elements.habitat.value=existing?.habitat||'';
   form.elements.country.value=existing?.country||''; form.elements.place.value=existing?.place||'';
-  form.elements.notes.value=existing?.notes||''; form.elements.date.value=existing?.capturedOn||isoToday();
+  form.elements.notes.value=existing?.notes||'';form.elements.date.value=existing?.capturedOn||isoToday();
+  const today=isoToday();form.elements.date.max=existing?.capturedOn>today?existing.capturedOn:today;
   form.elements.visibility.value=existing?.visibility||'private';
   updateLocationUI();
   modal(captureModal,true);
@@ -1046,13 +1055,19 @@ document.querySelector('#show-more-species').addEventListener('click',()=>{colle
 document.querySelector('#add-species').addEventListener('click',openAddSpecies);
 document.querySelector('#species-add-form').addEventListener('submit',submitCustomSpecies);
 form.elements.name.addEventListener('input',updateCaptureSpeciesSuggestions);
-document.querySelector('#species-name-suggestions').addEventListener('click',event=>{
-  const option=event.target.closest('[data-capture-species]');if(!option)return;
-  const item=entries().find(species=>taxonKey(species.name)===taxonKey(option.dataset.captureSpecies));if(!item)return;
-  const scientific=scientificFor(item),habitat=item.capture?.habitat||item.habitat||'';
-  form.elements.name.value=item.name;form.elements.scientific.value=scientific==='Nombre científico pendiente'?'':scientific;
-  form.elements.kind.value=item.kind;form.elements.habitat.value=habitat==='Hábitat pendiente'?'':habitat;
-  document.querySelector('#species-name-suggestions').classList.add('hidden');document.querySelector('#species-name-suggestions').replaceChildren();
+form.elements.name.addEventListener('keydown',event=>{
+  const list=document.querySelector('#species-name-suggestions');
+  if(event.key==='Escape'&&!list.classList.contains('hidden')){hideCaptureSpeciesSuggestions();event.preventDefault();return}
+  if(event.key==='ArrowDown'){const first=list.querySelector('button');if(first){first.focus();event.preventDefault();return}}
+  if(event.key==='Enter'&&!list.classList.contains('hidden')){const first=list.querySelector('button');if(first){event.preventDefault();selectCaptureSpecies(first.dataset.captureSpecies,true)}}
+});
+document.querySelector('#species-name-suggestions').addEventListener('click',event=>{const option=event.target.closest('[data-capture-species]');if(option)selectCaptureSpecies(option.dataset.captureSpecies,event.detail===0)});
+document.querySelector('#species-name-suggestions').addEventListener('keydown',event=>{
+  const options=[...event.currentTarget.querySelectorAll('[data-capture-species]')],index=options.indexOf(document.activeElement);
+  if(event.key==='Escape'){hideCaptureSpeciesSuggestions();form.elements.name.focus();event.preventDefault()}
+  else if(event.key==='ArrowDown'&&index>=0){options[Math.min(index+1,options.length-1)]?.focus();event.preventDefault()}
+  else if(event.key==='ArrowUp'&&index===0){form.elements.name.focus();event.preventDefault()}
+  else if(event.key==='ArrowUp'&&index>0){options[index-1]?.focus();event.preventDefault()}
 });
 document.querySelector('#explore-search').addEventListener('input',renderExplore);
 document.querySelector('#explore-filter-button').addEventListener('click',()=>document.querySelector('#explore-filters').classList.toggle('filters-open'));
