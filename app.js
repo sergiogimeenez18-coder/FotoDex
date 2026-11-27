@@ -64,6 +64,7 @@ let deferredInstallPrompt = null;
 let aiCandidates = [];
 let identificationSource = 'manual';
 let identificationConfidence = null;
+let captureSaveInProgress = false;
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const kindLabel = kind => ({ aves:'Ave', mamiferos:'Mamífero', reptiles:'Reptil', anfibios:'Anfibio', insectos:'Insecto', peces:'Pez', otros:'Otro' })[kind] || 'Animal';
@@ -772,7 +773,14 @@ async function identifyAnimal(){
   }catch(error){console.warn('FotoDex identification:',error);results.innerHTML='<span class="ai-status">No se pudo identificar. Comprueba la conexión y que el servicio de IA esté configurado en FotoDex.</span>'}
   finally{button.disabled=false}
 }
-function applyAiCandidate(index){const candidate=aiCandidates[index];if(!candidate)return;form.elements.name.value=candidate.common_name;form.elements.scientific.value=candidate.scientific_name;form.elements.kind.value=candidate.animal_group;identificationSource='ai';identificationConfidence=candidate.confidence;document.querySelector('#ai-results').innerHTML='<span class="ai-status">Sugerencia aplicada. Comprueba los datos antes de guardar; hábitat y ubicación se completan por separado.</span>'}
+function applyAiCandidate(index){
+  const candidate=aiCandidates[index];if(!candidate)return;
+  form.elements.name.value=candidate.common_name;form.elements.scientific.value=candidate.scientific_name;form.elements.kind.value=candidate.animal_group;
+  const known=entries().find(item=>matchesSpecies(item,{name:candidate.common_name,scientific:candidate.scientific_name}));
+  const habitat=known?.capture?.habitat||known?.habitat||'';if(habitat&&habitat!=='Hábitat pendiente')form.elements.habitat.value=habitat;
+  identificationSource='ai';identificationConfidence=candidate.confidence;
+  document.querySelector('#ai-results').innerHTML=`<span class="ai-status">Sugerencia aplicada. Comprueba los datos antes de guardar; ${habitat&&habitat!=='Hábitat pendiente'?'se ha completado el hábitat desde tu colección.':'completa el hábitat y la ubicación si los conoces.'}</span>`;
+}
 function pickPhoto(camera) {
   if(camera) photoInput.setAttribute('capture','environment'); else photoInput.removeAttribute('capture');
   photoInput.click();
@@ -804,6 +812,7 @@ function compressPhoto(file) {
 }
 async function saveCapture(event) {
   event.preventDefault();
+  if(captureSaveInProgress)return;
   if(!activePhoto){notify('Elige una foto antes de guardar.');return}
   if(!form.reportValidity()) return;
   const data=new FormData(form), previous=editingId?captures.find(x=>x.id===editingId):null;
@@ -819,7 +828,9 @@ async function saveCapture(event) {
     cloudSynced:Boolean(previous?.cloudSynced),cloudSyncPending:Boolean(previous?.cloudSyncPending),cloudUserId:previous?.cloudUserId||null,createdAt:previous?.createdAt||new Date().toISOString(), updatedAt:new Date().toISOString()
   };
   const locationRemovalPending=Boolean(previous?.cloudSynced&&previous.cloudUserId===authUser?.id&&previous.coordinates&&!coordinates);
-  const button=document.querySelector('.save-capture'); button.disabled=true; button.textContent='Guardando…';
+  const button=form.querySelector('button[type="submit"]'),buttonLabel=button.textContent;
+  const lockedControls=[...new Set([...form.querySelectorAll('input,select,textarea,button'),...captureModal.querySelectorAll('.modal-close,#back-to-choice')])].map(control=>[control,control.disabled]);
+  captureSaveInProgress=true;lockedControls.forEach(([control])=>control.disabled=true);button.textContent='Guardando…';form.setAttribute('aria-busy','true');
   try {
     let cloudSaved=false;
     if(authUser&&supabaseClient&&(!previous?.cloudSynced||previous.cloudUserId===authUser.id)){
@@ -834,7 +845,7 @@ async function saveCapture(event) {
     else notify('Captura guardada en este dispositivo.');
   }
   catch { notify('No se pudo guardar. Revisa el espacio disponible en el dispositivo.'); }
-  finally { button.disabled=false; button.textContent='Guardar captura'; }
+  finally { captureSaveInProgress=false;form.removeAttribute('aria-busy');lockedControls.forEach(([control,wasDisabled])=>control.disabled=wasDisabled);button.textContent=buttonLabel; }
 }
 async function uploadCaptureToCloud(item,previous=null){
   await ensureProfile(authUser);
