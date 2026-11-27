@@ -1150,28 +1150,40 @@ async function toggleFollowUser(id) {
   if(activePublicProfileId===id)await openExplorerProfile(id);
 }
 let activeCommentsCapture=null;
+let commentsLoadRun=0;
+function updateCommentCounter(){
+  const field=document.querySelector('#comment-body'),counter=document.querySelector('#comment-count');
+  if(field&&counter)counter.textContent=`${field.value.length} / 500`;
+}
 async function openComments(id) {
   if(!authUser){modal(document.querySelector('#auth-modal'),true);setAuthMode('signin');setAuthMessage('Inicia sesión para participar en los comentarios.');return}
-  activeCommentsCapture=id;document.querySelector('#comment-body').value='';modal(document.querySelector('#comments-modal'),true);
+  activeCommentsCapture=id;document.querySelector('#comment-body').value='';updateCommentCounter();modal(document.querySelector('#comments-modal'),true);
   await loadComments();
 }
 async function loadComments() {
+  const captureId=activeCommentsCapture,run=++commentsLoadRun;
   const list=document.querySelector('#comments-list');list.innerHTML='<div class="empty-state">Cargando comentarios…</div>';
-  const {data,error}=await supabaseClient.from('capture_comments').select('id,user_id,body,created_at').eq('capture_id',activeCommentsCapture).order('created_at',{ascending:true}).limit(100);
-  if(error){list.innerHTML='<div class="empty-state">No se pudieron cargar los comentarios.</div>';return}
-  if(!data.length){list.innerHTML='<div class="empty-state">Sé la primera persona en comentar.</div>';return}
-  const {data:profiles}=await supabaseClient.from('profiles').select('id,display_name,username').in('id',[...new Set(data.map(row=>row.user_id))]);
-  const names=new Map((profiles||[]).map(profile=>[profile.id,profile.display_name||profile.username||'Explorador']));
-  list.innerHTML=data.map(comment=>`<article class="comment-row"><div class="comment-top"><strong>${esc(names.get(comment.user_id)||'Explorador')}</strong><time>${esc(new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(comment.created_at)))}</time>${comment.user_id===authUser.id?`<button type="button" data-delete-comment="${esc(comment.id)}" aria-label="Eliminar comentario">Eliminar</button>`:''}</div><p>${esc(comment.body)}</p></article>`).join('');
+  try{
+    const {data,error}=await supabaseClient.from('capture_comments').select('id,user_id,body,created_at').eq('capture_id',captureId).order('created_at',{ascending:true}).limit(100);
+    if(run!==commentsLoadRun)return;
+    if(error)throw error;
+    if(!data.length){list.innerHTML='<div class="empty-state">Sé la primera persona en comentar.</div>';return}
+    const {data:profiles}=await supabaseClient.from('profiles').select('id,display_name,username').in('id',[...new Set(data.map(row=>row.user_id))]);
+    if(run!==commentsLoadRun)return;
+    const names=new Map((profiles||[]).map(profile=>[profile.id,profile.display_name||profile.username||'Explorador']));
+    list.innerHTML=data.map(comment=>`<article class="comment-row"><div class="comment-top"><strong>${esc(names.get(comment.user_id)||'Explorador')}</strong><time>${esc(new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(comment.created_at)))}</time>${comment.user_id===authUser.id?`<button type="button" data-delete-comment="${esc(comment.id)}" aria-label="Eliminar comentario">Eliminar</button>`:''}</div><p>${esc(comment.body)}</p></article>`).join('');
+  }catch{if(run===commentsLoadRun)list.innerHTML='<div class="empty-state">No se pudieron cargar los comentarios. Comprueba tu conexión e inténtalo otra vez.</div>'}
 }
 async function submitComment(event) {
   event.preventDefault();if(!authUser||!activeCommentsCapture)return;
   const body=String(new FormData(event.currentTarget).get('body')||'').trim();if(!body)return;
-  const button=event.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
-  const {error}=await supabaseClient.from('capture_comments').insert({capture_id:activeCommentsCapture,user_id:authUser.id,body});
-  button.disabled=false;
-  if(error){notify('No se pudo publicar el comentario.');return}
-  event.currentTarget.reset();await loadComments();await loadCloudCaptures();renderAll();refreshCommunityCaptureDetail(activeCommentsCapture,{comments:(activeCommunityCapture?.comments||0)+1});
+  const button=event.currentTarget.querySelector('button[type="submit"]'),captureId=activeCommentsCapture;button.disabled=true;
+  try{
+    const {error}=await supabaseClient.from('capture_comments').insert({capture_id:captureId,user_id:authUser.id,body});
+    if(error)throw error;
+    event.currentTarget.reset();updateCommentCounter();await loadComments();await loadCloudCaptures();renderAll();refreshCommunityCaptureDetail(captureId,{comments:(activeCommunityCapture?.id===captureId?activeCommunityCapture.comments:0)+1});
+  }catch{notify('No se pudo publicar el comentario. Comprueba tu conexión e inténtalo de nuevo.')}
+  finally{button.disabled=false}
 }
 
 document.querySelector('#today-label').textContent=new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(new Date()).toLocaleUpperCase('es');
@@ -1240,6 +1252,7 @@ document.querySelector('#account-signout').addEventListener('click',signOut);
 document.querySelector('#auth-form').addEventListener('submit',submitAuth);
 document.querySelector('#auth-forgot-password').addEventListener('click',()=>setAuthMode('recovery-request'));
 document.querySelector('#comment-form').addEventListener('submit',submitComment);
+document.querySelector('#comment-body').addEventListener('input',updateCommentCounter);
 document.querySelector('#notification-open').addEventListener('click',openNotifications);
 document.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>setAuthMode(button.dataset.authMode)));
 photoInput.addEventListener('change',async event=>{
@@ -1324,7 +1337,7 @@ document.addEventListener('click',async event=>{
   const comments=event.target.closest('[data-open-comments]');
   if(comments){await openComments(comments.dataset.openComments);return}
   const removeComment=event.target.closest('[data-delete-comment]');
-  if(removeComment){if(!confirm('¿Eliminar este comentario?'))return;const {error}=await supabaseClient.from('capture_comments').delete().eq('id',removeComment.dataset.deleteComment).eq('user_id',authUser.id);if(error){notify('No se pudo eliminar el comentario.');return}await loadComments();await loadCloudCaptures();renderAll();}
+  if(removeComment){if(!confirm('¿Eliminar tu comentario? No se puede deshacer.'))return;const captureId=activeCommentsCapture;try{const {error}=await supabaseClient.from('capture_comments').delete().eq('id',removeComment.dataset.deleteComment).eq('user_id',authUser.id);if(error)throw error;await loadComments();await loadCloudCaptures();renderAll();refreshCommunityCaptureDetail(captureId,{comments:Math.max(0,(activeCommunityCapture?.id===captureId?activeCommunityCapture.comments:1)-1)})}catch{notify('No se pudo eliminar el comentario. Comprueba tu conexión e inténtalo de nuevo.')}}
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closePhotoLightbox()});
 
