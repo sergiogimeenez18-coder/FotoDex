@@ -30,7 +30,7 @@ try{const saved=JSON.parse(localStorage.getItem('fotodex-custom-species-v1')||'[
 const baseCatalog=Array.isArray(window.FOTODEX_SPECIES_TARGETS)&&window.FOTODEX_SPECIES_TARGETS.length
   ? window.FOTODEX_SPECIES_TARGETS.map((item,index)=>{const known=starterByName.get(item.name.toLocaleLowerCase('es'));return {name:item.name,scientific:known?.scientific||'',emoji:known?.emoji||targetKinds[item.kind]?.emoji||'🐾',kind:item.kind,habitat:known?.habitat||'',description:known?.description||'Especie incluida en la lista principal de FotoDex. Los datos científicos y de hábitat se completarán con fuentes fiables.',palette:known?.palette||targetKinds[item.kind]?.palette||['linear-gradient(145deg,#dce9d7,#799477)','linear-gradient(145deg,#efe5bd,#a2ad70)','linear-gradient(145deg,#d9e2bf,#819572)','linear-gradient(145deg,#e6d8c1,#a78f73)'][index%4]}})
   : starterCatalog;
-const customCatalogItem=item=>({name:item.name,scientific:item.scientific||'',emoji:targetKinds[item.kind]?.emoji||'🐾',kind:item.kind,habitat:item.habitat||'',description:'Añadida por ti a tu lista de especies.',palette:targetKinds[item.kind]?.palette||'linear-gradient(145deg,#dce9d7,#799477)',isCustom:true});
+const customCatalogItem=item=>({name:item.name,scientific:item.scientific||'',emoji:targetKinds[item.kind]?.emoji||'🐾',kind:item.kind,habitat:item.habitat||'',description:item.description||'Añadida por ti a tu lista de especies.',palette:targetKinds[item.kind]?.palette||'linear-gradient(145deg,#dce9d7,#799477)',isCustom:true});
 const catalog=[...baseCatalog,...customSpecies.map(customCatalogItem)];
 
 const photoInput = document.querySelector('#photo-input');
@@ -369,14 +369,14 @@ function setSpeciesFormMode(mode='add'){
   const editing=mode==='edit';
   document.querySelector('#species-add-eyebrow').textContent=editing?'GESTIONA TU LISTA':'AMPLÍA TU LISTA';
   document.querySelector('#species-add-title').textContent=editing?'Editar especie':'Añadir especie';
-  document.querySelector('#species-add-description').textContent=editing?'Corrige el nombre, grupo, nombre científico o hábitat.':'Se guarda en este navegador y se incluye en las copias de seguridad.';
+  document.querySelector('#species-add-description').textContent=editing?'Corrige los datos y la descripción de la especie.':'Se guarda en este navegador y se incluye en las copias de seguridad.';
   document.querySelector('#species-add-submit').textContent=editing?'Guardar cambios':'Añadir a la colección';
 }
 function openAddSpecies(){editingCustomSpeciesName='';document.querySelector('#species-add-form').reset();setSpeciesFormMode('add');modal(document.querySelector('#species-add-modal'),true)}
 function openEditCustomSpecies(name){
   const item=customSpecies.find(row=>taxonKey(row.name)===taxonKey(name));if(!item)return;
   const form=document.querySelector('#species-add-form');editingCustomSpeciesName=item.name;
-  form.reset();form.elements.name.value=item.name;form.elements.kind.value=item.kind;form.elements.scientific.value=item.scientific||'';form.elements.habitat.value=item.habitat||'';
+  form.reset();form.elements.name.value=item.name;form.elements.kind.value=item.kind;form.elements.scientific.value=item.scientific||'';form.elements.habitat.value=item.habitat||'';form.elements.description.value=item.description||'';
   setSpeciesFormMode('edit');modal(document.querySelector('#species-add-modal'),true);
 }
 function submitCustomSpecies(event){
@@ -386,7 +386,7 @@ function submitCustomSpecies(event){
   if(!editing&&customSpecies.length>=500){notify('Has alcanzado el límite de 500 especies personalizadas en este navegador.');return}
   const data=new FormData(form),name=String(data.get('name')||'').trim(),key=taxonKey(name),kind=String(data.get('kind')||'');
   if(catalog.some(item=>taxonKey(item.name)===key&&(!editing||taxonKey(item.name)!==oldKey))||captures.some(item=>taxonKey(item.name)===key&&key!==oldKey)){notify('Esta especie ya está en tu lista o en tus capturas.');return}
-  const item={name,kind,scientific:String(data.get('scientific')||'').trim(),habitat:String(data.get('habitat')||'').trim()};
+  const item={name,kind,scientific:String(data.get('scientific')||'').trim(),habitat:String(data.get('habitat')||'').trim(),description:String(data.get('description')||'').trim().slice(0,500)};
   const next=editing?customSpecies.map(row=>taxonKey(row.name)===oldKey?item:row):[...customSpecies,item];
   try{localStorage.setItem('fotodex-custom-species-v1',JSON.stringify(next))}catch{notify('No se pudo guardar la especie en este navegador.');return}
   customSpecies=next;
@@ -426,7 +426,7 @@ async function importBackupFile(file){
     let speciesImported=0,taxaImported=0;
     for(const row of speciesRows){
       const name=row.name.trim(),key=taxonKey(name);if(catalog.some(item=>taxonKey(item.name)===key)||customSpecies.length>=500)continue;
-      const item={name,kind:row.kind,scientific:typeof row.scientific==='string'?row.scientific.slice(0,120):'',habitat:typeof row.habitat==='string'?row.habitat.slice(0,80):''};
+      const item={name,kind:row.kind,scientific:typeof row.scientific==='string'?row.scientific.slice(0,120):'',habitat:typeof row.habitat==='string'?row.habitat.slice(0,80):'',description:typeof row.description==='string'?row.description.slice(0,500):''};
       customSpecies.push(item);catalog.push(customCatalogItem(item));speciesImported++;
     }
     if(speciesImported)try{localStorage.setItem('fotodex-custom-species-v1',JSON.stringify(customSpecies))}catch(error){console.warn('FotoDex custom species backup:',error)}
