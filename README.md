@@ -26,6 +26,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 - Seguir conversaciones con un contador de caracteres, carga protegida frente a cambios rápidos de captura y borrado de comentarios propios con confirmación.
 - Abrir la ficha completa de una especie desde una captura; si has aceptado datos de GBIF, verás también su clase, orden y familia.
 - Ampliar las fotos de las fichas a pantalla completa sin recortar su encuadre.
+- Ampliar a pantalla completa la vista previa de una foto antes de guardar la captura.
 - Guardar las fichas e imágenes en IndexedDB del navegador. La ubicación precisa es opcional y permanece en el dispositivo.
 - Consultar una estimación del espacio usado por FotoDex en el navegador y pedir que se conserve frente a limpiezas automáticas, si el navegador lo permite.
 - Explorar la colección con búsqueda por nombre común, científico o clasificación, filtros por grupo, estado, hábitat, año, clase, orden, familia, país y fichas pendientes de nombre científico, además de ordenar por fecha o nombre.

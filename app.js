@@ -226,6 +226,7 @@ function catalogSpeciesForCapture(item){
 }
 function updateCaptureSpeciesSuggestions(){
   const list=document.querySelector('#species-name-suggestions'),input=form.elements.name,query=taxonKey(input.value);
+  const previewOpen=document.querySelector('#photo-preview-open');if(previewOpen){previewOpen.dataset.photoName=input.value.trim()||'foto seleccionada';previewOpen.setAttribute('aria-label',`Ampliar fotografía de ${previewOpen.dataset.photoName}`)}
   if(query.length<2){list.classList.add('hidden');list.replaceChildren();return}
   const candidates=entries().filter(item=>taxonKey(item.name).includes(query)||taxonKey(scientificFor(item)).includes(query))
     .sort((a,b)=>Number(!taxonKey(a.name).startsWith(query))-Number(!taxonKey(b.name).startsWith(query))||a.name.localeCompare(b.name,'es'))
@@ -817,6 +818,7 @@ function showEditor(photo, existing=null) {
   previewURL=URL.createObjectURL(photo.blob); document.querySelector('#photo-preview').src=previewURL;
   document.querySelector('#photo-size').textContent='JPEG optimizado · '+Math.max(1,Math.round(photo.blob.size/1024)).toLocaleString('es-ES')+' / 1.465 KB · '+photo.width+' × '+photo.height+' px';
   form.elements.name.value=existing?.name||preset?.name||'';form.elements.scientific.value=existing?.scientific||preset?.scientific||'';
+  const previewOpen=document.querySelector('#photo-preview-open');previewOpen.dataset.openPhoto=previewURL;previewOpen.dataset.photoName=form.elements.name.value||'foto seleccionada';previewOpen.setAttribute('aria-label',`Ampliar fotografía de ${previewOpen.dataset.photoName}`);
   form.elements.kind.value=existing?.kind||preset?.kind||'';form.elements.habitat.value=existing?.habitat||preset?.habitat||'';
   form.elements.country.value=existing?.country||''; form.elements.place.value=existing?.place||'';
   form.elements.notes.value=existing?.notes||'';form.elements.date.value=existing?.capturedOn||isoToday();

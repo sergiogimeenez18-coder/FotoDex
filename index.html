@@ -83,7 +83,7 @@
         </section>
         <section class="modal-card capture-form-card hidden" id="capture-editor">
           <button class="modal-close" aria-label="Cerrar">×</button><button class="back-link" id="back-to-choice">← Cambiar foto</button><p class="eyebrow">TU NUEVA CAPTURA</p><h2>Completa la ficha</h2>
-          <div class="photo-preview-wrap"><img id="photo-preview" alt="Vista previa de tu fotografía"/><span id="photo-size"></span></div>
+          <div class="photo-preview-wrap"><button type="button" id="photo-preview-open" class="photo-preview-zoom" data-open-photo="" data-photo-name="foto seleccionada" aria-label="Ampliar fotografía seleccionada"><img id="photo-preview" alt="Vista previa de tu fotografía"/></button><span id="photo-size"></span></div>
           <div class="ai-note"><span>✳</span><div><strong>Identificación con IA</strong><small>Al pulsar, se enviará una versión reducida de esta foto a OpenAI a través de FotoDex para sugerir especies. No se envía tu ubicación. Revisa la sugerencia: puede equivocarse.</small><button type="button" class="identify-button" id="identify-photo">✳ Identificar animal</button><div id="ai-results" class="ai-results" aria-live="polite"></div></div></div>
           <form id="capture-form">
             <label>Nombre común <span>*</span><input name="name" required maxlength="90" placeholder="Ej. Petirrojo europeo" autocomplete="off" aria-controls="species-name-suggestions"/></label><div class="species-name-suggestions hidden" id="species-name-suggestions" role="group" aria-label="Especies de tu colección"></div>
