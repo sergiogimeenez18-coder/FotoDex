@@ -1020,8 +1020,27 @@ function showCloudCaptureDetails(id,profileCapture=null) {
     <p class="capture-user"><span class="mini-avatar">${esc(item.initial)}</span>${esc(item.user)}</p>
     <div class="community-detail-actions"><button type="button" class="edit-button social-action ${item.liked?'liked':''}" data-cloud-like="${esc(item.id)}">${item.liked?'♥ Te gusta':'♡ Me gusta'} · ${item.likes||0}</button><button type="button" class="edit-button social-action" data-open-comments="${esc(item.id)}">Comentarios · ${item.comments||0}</button>${item.userId&&item.userId!==authUser?.id?`<button type="button" class="edit-button social-action" data-follow-user="${esc(item.userId)}">${followedIds.has(item.userId)?'Siguiendo':'Seguir a '+esc(item.user)}</button>`:''}</div>
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.habitat||'Pendiente')}</strong></div><div><small>UBICACIÓN</small><strong>${esc(place)}</strong></div><div><small>FOTO</small><strong>${item.photoWidth||'—'} × ${item.photoHeight||'—'} px</strong></div></div>
-    ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p><div class="detail-actions">${knownSpecies?`<button class="edit-button" data-open-species="${esc(knownSpecies.name)}">Ver ficha de especie</button>`:`<button class="edit-button" data-add-community-species="${esc(item.id)}">Añadir especie a mi lista</button>`}</div>`;
+    ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p>${item.userId===authUser?.id?`<div class="capture-visibility"><label for="visibility-${esc(item.id)}">Quién puede verla<select id="visibility-${esc(item.id)}" data-select-visibility="${esc(item.id)}"><option value="private" ${item.visibility==='private'?'selected':''}>Solo yo</option><option value="followers" ${item.visibility==='followers'?'selected':''}>Mis seguidores</option><option value="public" ${item.visibility==='public'?'selected':''}>Toda la comunidad</option></select></label><button type="button" class="edit-button" data-save-visibility="${esc(item.id)}">Guardar privacidad</button></div>`:''}<div class="detail-actions">${knownSpecies?`<button class="edit-button" data-open-species="${esc(knownSpecies.name)}">Ver ficha de especie</button>`:`<button class="edit-button" data-add-community-species="${esc(item.id)}">Añadir especie a mi lista</button>`}</div>`;
   modal(detailModal,true);
+}
+async function updateCaptureVisibility(id,button){
+  const field=document.querySelector(`[data-select-visibility="${CSS.escape(id)}"]`),visibility=field?.value;
+  if(!authUser||!['private','followers','public'].includes(visibility)){notify('Elige una opción de privacidad válida.');return}
+  const item=cloudCaptures.find(capture=>capture.id===id)||profileCloudCaptures.find(capture=>capture.id===id)||activeCommunityCapture;
+  if(!item||item.id!==id||item.userId!==authUser.id)return;
+  button.disabled=true;const label=button.textContent;button.textContent='Guardando…';
+  try{
+    const {data,error}=await supabaseClient.from('captures').update({visibility}).eq('id',id).eq('user_id',authUser.id).select('id').maybeSingle();
+    if(error||!data)throw error||new Error('Capture unavailable');
+    cloudCaptures=cloudCaptures.map(capture=>capture.id===id?{...capture,visibility}:capture);
+    profileCloudCaptures=profileCloudCaptures.map(capture=>capture.id===id?{...capture,visibility}:capture);
+    activeCommunityCapture={...item,visibility};
+    const local=captures.find(capture=>capture.id===id);
+    if(local){local.visibility=visibility;try{await writeCapture(local)}catch(error){console.warn('FotoDex local visibility update:',error)}}
+    renderAll();showCloudCaptureDetails(id,activeCommunityCapture);
+    notify(visibility==='private'?'Captura visible solo para ti.':visibility==='followers'?'Captura visible para tus seguidores.':'Captura visible para toda la comunidad.');
+  }catch{notify('No se pudo cambiar la privacidad. Comprueba tu conexión e inténtalo de nuevo.')}
+  finally{button.disabled=false;button.textContent=label}
 }
 function refreshCommunityCaptureDetail(id,updates={}){
   if(activeCommunityCapture?.id!==id)return;
@@ -1349,6 +1368,8 @@ document.addEventListener('click',async event=>{
   if(notificationCapture){await openNotificationCapture(notificationCapture.dataset.notificationCapture);return}
   const notificationProfile=event.target.closest('[data-notification-profile]');
   if(notificationProfile){modal(document.querySelector('#notifications-modal'),false);await openExplorerProfile(notificationProfile.dataset.notificationProfile);return}
+  const saveVisibility=event.target.closest('[data-save-visibility]');
+  if(saveVisibility){await updateCaptureVisibility(saveVisibility.dataset.saveVisibility,saveVisibility);return}
   const openProfile=event.target.closest('[data-open-profile]');
   if(openProfile){await openExplorerProfile(openProfile.dataset.openProfile);return}
   const comments=event.target.closest('[data-open-comments]');
