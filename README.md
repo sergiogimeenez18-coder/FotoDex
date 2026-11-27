@@ -25,7 +25,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 - Ampliar las fotos de las fichas a pantalla completa sin recortar su encuadre.
 - Guardar las fichas e imágenes en IndexedDB del navegador. La ubicación precisa es opcional y permanece en el dispositivo.
 - Consultar una estimación del espacio usado por FotoDex en el navegador y pedir que se conserve frente a limpiezas automáticas, si el navegador lo permite.
-- Explorar la colección con búsqueda por nombre común, científico o clasificación, filtros por grupo, estado, hábitat, clase, orden, familia, país y fichas pendientes de nombre científico, además de ordenar por fecha o nombre.
+- Explorar la colección con búsqueda por nombre común, científico o clasificación, filtros por grupo, estado, hábitat, año, clase, orden, familia, país y fichas pendientes de nombre científico, además de ordenar por fecha o nombre.
 - Explorar una lista principal de 853 nombres del documento aportado: 620 aves, 152 mamíferos, 78 reptiles y 3 de otros grupos, con carga progresiva para mantener ágil la colección en móvil.
 - Añadir, editar o quitar especies propias mientras no tengan capturas guardadas; las copias conservan sus descripciones y los datos científicos consultados.
 - Consultar en GBIF nombres científicos y clasificación; las coincidencias deben revisarse y solo se guardan al aceptarlas.
