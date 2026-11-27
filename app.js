@@ -626,17 +626,35 @@ async function loadNotifications(){
   const profilesResult=actorIds.length?await supabaseClient.from('profiles').select('id,username,display_name').in('id',actorIds):{data:[],error:null};
   const actors=new Map((profilesResult.data||[]).map(row=>[row.id,row.display_name||row.username||'Explorador']));
   notifications=[
-    ...(likes.data||[]).map(row=>({id:`like-${row.capture_id}-${row.user_id}-${row.created_at}`,type:'like',actor:actors.get(row.user_id)||'Un explorador',capture:captureNames.get(row.capture_id)||'tu captura',createdAt:row.created_at})),
-    ...(comments.data||[]).map(row=>({id:`comment-${row.capture_id}-${row.user_id}-${row.created_at}`,type:'comment',actor:actors.get(row.user_id)||'Un explorador',capture:captureNames.get(row.capture_id)||'tu captura',body:row.body,createdAt:row.created_at})),
-    ...(follows.data||[]).map(row=>({id:`follow-${row.follower_id}-${row.created_at}`,type:'follow',actor:actors.get(row.follower_id)||'Un explorador',createdAt:row.created_at}))
+    ...(likes.data||[]).map(row=>({id:`like-${row.capture_id}-${row.user_id}-${row.created_at}`,type:'like',actor:actors.get(row.user_id)||'Un explorador',capture:captureNames.get(row.capture_id)||'tu captura',captureId:row.capture_id,createdAt:row.created_at})),
+    ...(comments.data||[]).map(row=>({id:`comment-${row.capture_id}-${row.user_id}-${row.created_at}`,type:'comment',actor:actors.get(row.user_id)||'Un explorador',capture:captureNames.get(row.capture_id)||'tu captura',captureId:row.capture_id,body:row.body,createdAt:row.created_at})),
+    ...(follows.data||[]).map(row=>({id:`follow-${row.follower_id}-${row.created_at}`,type:'follow',actor:actors.get(row.follower_id)||'Un explorador',actorId:row.follower_id,createdAt:row.created_at}))
   ].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
   list.innerHTML=notifications.length?notifications.map(item=>{
     const verb=item.type==='like'?`le gusta tu captura «${esc(item.capture)}»`:item.type==='comment'?`comentó en tu captura «${esc(item.capture)}»`:'empezó a seguirte';
     const icon=item.type==='like'?'♥':item.type==='comment'?'▢':'＋';
     const time=Number.isFinite(Date.parse(item.createdAt))?new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(item.createdAt)):'';
-    return `<article class="notification-row"><span class="notification-icon">${icon}</span><div><p><strong>${esc(item.actor)}</strong> ${verb}.</p>${item.body?`<span class="notification-comment">${esc(item.body)}</span>`:''}<time>${esc(time)}</time></div></article>`
+    const action=item.type==='follow'?`<button type="button" class="notification-action" data-notification-profile="${esc(item.actorId)}">Ver perfil →</button>`:`<button type="button" class="notification-action" data-notification-capture="${esc(item.captureId)}">Ver captura →</button>`;
+    return `<article class="notification-row"><span class="notification-icon">${icon}</span><div><p><strong>${esc(item.actor)}</strong> ${verb}.</p>${item.body?`<span class="notification-comment">${esc(item.body)}</span>`:''}<time>${esc(time)}</time>${action}</div></article>`
   }).join(''):'<div class="empty-state"><strong>Aún no hay actividad nueva</strong>Cuando alguien siga tu perfil o interactúe con tus capturas, lo verás aquí.</div>';
   updateNotificationBadge();return true;
+}
+async function openNotificationCapture(id){
+  if(!id)return;
+  modal(document.querySelector('#notifications-modal'),false);
+  const local=captures.find(item=>item.id===id);
+  if(local){showCaptureDetails(id);return}
+  let item=[...cloudCaptures,...profileCloudCaptures].find(capture=>capture.id===id);
+  if(!item){
+    try{
+      const {data,error}=await supabaseClient.from('captures').select('id,user_id,common_name,scientific_name,animal_group,habitat,country,place,captured_on,notes,image_path,image_width,image_height,identification_source,identification_confidence,visibility,created_at').eq('id',id).eq('user_id',authUser.id).maybeSingle();
+      if(error||!data)throw error||new Error('not found');
+      const {data:signed}=await supabaseClient.storage.from('captures').createSignedUrl(data.image_path,3600);
+      const profile=activeProfile||{};
+      item={id:data.id,cloudId:data.id,userId:data.user_id,name:data.common_name,scientific:data.scientific_name,kind:data.animal_group,habitat:data.habitat,country:data.country,place:[data.place,data.country].filter(Boolean).join(', ')||'Ubicación no indicada',capturedOn:data.captured_on,notes:data.notes,imagePath:data.image_path,imageUrl:signed?.signedUrl||'',photoWidth:data.image_width,photoHeight:data.image_height,identificationSource:data.identification_source||'manual',identificationConfidence:data.identification_confidence,visibility:data.visibility,createdAt:data.created_at,user:profile.display_name||profile.username||'Tú',initial:(profile.display_name||profile.username||'T').slice(0,1).toUpperCase(),ago:niceDate(data.captured_on),likes:0,comments:0,liked:false,following:false,demo:false,palette:'linear-gradient(145deg,#dce9d7,#799477)'};
+    }catch{notify('No se encontró esa captura. Puede que ya no esté disponible.');return}
+  }
+  showCloudCaptureDetails(id,item);
 }
 async function openNotifications(){
   const list=document.querySelector('#notification-list');modal(document.querySelector('#notifications-modal'),true);
@@ -1297,6 +1315,10 @@ document.addEventListener('click',async event=>{
   if(cloudLike){await toggleCloudLike(cloudLike.dataset.cloudLike,cloudLike);return}
   const follow=event.target.closest('[data-follow-user]');
   if(follow){await toggleFollowUser(follow.dataset.followUser);return}
+  const notificationCapture=event.target.closest('[data-notification-capture]');
+  if(notificationCapture){await openNotificationCapture(notificationCapture.dataset.notificationCapture);return}
+  const notificationProfile=event.target.closest('[data-notification-profile]');
+  if(notificationProfile){modal(document.querySelector('#notifications-modal'),false);await openExplorerProfile(notificationProfile.dataset.notificationProfile);return}
   const openProfile=event.target.closest('[data-open-profile]');
   if(openProfile){await openExplorerProfile(openProfile.dataset.openProfile);return}
   const comments=event.target.closest('[data-open-comments]');

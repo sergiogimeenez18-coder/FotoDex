@@ -22,6 +22,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 - Crear, editar, consultar y eliminar fichas con nombre común y científico, grupo, hábitat, país, lugar, fecha y notas.
 - Consultar todas las fotos guardadas de una especie desde su ficha y abrir cada observación individual.
 - Compartir una fotografía desde su ficha con el menú del móvil, cuando el navegador lo permite; el envío no incluye la ubicación precisa.
+- Abrir desde cada notificación la captura que recibió un me gusta o comentario, o el perfil del nuevo seguidor.
 - Abrir la ficha completa de una especie desde una captura; si has aceptado datos de GBIF, verás también su clase, orden y familia.
 - Ampliar las fotos de las fichas a pantalla completa sin recortar su encuadre.
 - Guardar las fichas e imágenes en IndexedDB del navegador. La ubicación precisa es opcional y permanece en el dispositivo.
