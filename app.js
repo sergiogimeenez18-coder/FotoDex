@@ -53,6 +53,7 @@ let pendingSyncPromise = null;
 let activeProfile = null;
 let cloudCaptures = [];
 let profileCloudCaptures = [];
+let activeCommunityCapture = null;
 let activePublicProfileId = null;
 let notifications = [];
 let authMode = 'signin';
@@ -206,6 +207,10 @@ function entries() {
     });
   });
   return result;
+}
+function catalogSpeciesForCapture(item){
+  const nameKey=taxonKey(item?.name),scientificKey=taxonKey(item?.scientific||taxonomyCache[nameKey]?.canonicalName);
+  return catalog.find(species=>taxonKey(species.name)===nameKey||(scientificKey&&taxonKey(scientificFor(species))===scientificKey))||null;
 }
 function updateCaptureSpeciesSuggestions(){
   const list=document.querySelector('#species-name-suggestions'),input=form.elements.name,query=taxonKey(input.value);
@@ -936,14 +941,27 @@ function showCaptureDetails(id) {
 }
 function showCloudCaptureDetails(id,profileCapture=null) {
   const item=profileCapture||[...cloudCaptures,...profileCloudCaptures].find(capture=>capture.id===id);if(!item)return;
+  activeCommunityCapture=item;
+  const knownSpecies=catalogSpeciesForCapture(item);
   const src=imageURL(item),place=[item.place,item.country].filter(Boolean).join(', ')||'Ubicación no indicada';
   document.querySelector('#species-detail-content').innerHTML=`
     <div class="detail-photo">${detailPhotoMarkup(src,item.name)}</div>
     <p class="eyebrow">CAPTURA COMPARTIDA · ${esc(niceDate(item.capturedOn))}</p><h2>${esc(item.name)}</h2><p class="detail-scientific">${esc(item.scientific||'Nombre científico pendiente')}</p>${identificationInfo(item)}${taxonomyDetailsMarkup(item)}
     <p class="capture-user"><span class="mini-avatar">${esc(item.initial)}</span>${esc(item.user)}</p>
     <div class="detail-grid"><div><small>GRUPO</small><strong>${esc(kindLabel(item.kind))}</strong></div><div><small>HÁBITAT</small><strong>${esc(item.habitat||'Pendiente')}</strong></div><div><small>UBICACIÓN</small><strong>${esc(place)}</strong></div><div><small>FOTO</small><strong>${item.photoWidth||'—'} × ${item.photoHeight||'—'} px</strong></div></div>
-    ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p>${catalog.some(species=>taxonKey(species.name)===taxonKey(item.name))?`<div class="detail-actions"><button class="edit-button" data-open-species="${esc(item.name)}">Ver ficha de especie</button></div>`:''}`;
+    ${item.notes?`<p class="detail-notes">${esc(item.notes)}</p>`:''}<p class="privacy-note">La ubicación exacta no se comparte; solo el propietario puede verla.</p><div class="detail-actions">${knownSpecies?`<button class="edit-button" data-open-species="${esc(knownSpecies.name)}">Ver ficha de especie</button>`:`<button class="edit-button" data-add-community-species="${esc(item.id)}">Añadir especie a mi lista</button>`}</div>`;
   modal(detailModal,true);
+}
+function addCommunitySpeciesToCollection(id){
+  const capture=activeCommunityCapture;if(!capture||capture.id!==id)return;
+  const known=catalogSpeciesForCapture(capture);if(known){showSpeciesDetails(known.name);return}
+  if(customSpecies.length>=500){notify('Has alcanzado el límite de 500 especies personalizadas en este navegador.');return}
+  const name=String(capture.name||'').trim().slice(0,90),kind=['aves','mamiferos','reptiles','anfibios','insectos','peces','otros'].includes(capture.kind)?capture.kind:'otros';
+  if(!name)return;
+  const item={name,kind,scientific:String(capture.scientific||taxonomyCache[taxonKey(name)]?.canonicalName||'').slice(0,120),habitat:String(capture.habitat||'').slice(0,80),description:'Añadida a tu lista desde una captura de la comunidad.'};
+  const next=[...customSpecies,item];
+  try{localStorage.setItem('fotodex-custom-species-v1',JSON.stringify(next))}catch{notify('No se pudo guardar la especie en este navegador.');return}
+  customSpecies=next;catalog.push(customCatalogItem(item));collectionVisibleCount=COLLECTION_PAGE_SIZE;renderAll();showSpeciesDetails(name);notify(`${name} añadida a tu lista.`);
 }
 function showSpeciesDetails(name) {
   const item=entries().find(x=>x.name===name); if(!item)return;
@@ -1171,6 +1189,8 @@ document.addEventListener('click',async event=>{
   if(cloudOpen){const id=cloudOpen.dataset.cloudCapture,profileCapture=profileCloudCaptures.find(item=>item.id===id);if(profileCapture){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}showCloudCaptureDetails(id,profileCapture);return}
   const openSpecies=event.target.closest('[data-open-species]');
   if(openSpecies){showSpeciesDetails(openSpecies.dataset.openSpecies);return}
+  const addCommunitySpecies=event.target.closest('[data-add-community-species]');
+  if(addCommunitySpecies){addCommunitySpeciesToCollection(addCommunitySpecies.dataset.addCommunitySpecies);return}
   const share=event.target.closest('[data-share-capture]');
   if(share){await shareCapture(share.dataset.shareCapture);return}
   const remove=event.target.closest('[data-delete-capture]');
