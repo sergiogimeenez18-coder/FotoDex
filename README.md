@@ -14,6 +14,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 ## Funciones disponibles en esta versión
 
 - Capturar una foto con la cámara del móvil o seleccionarla desde la galería.
+- Usar una navegación inferior accesible por teclado y con espacio reservado para la zona segura de los móviles.
 - Usar FotoDex en tema oscuro por defecto o cambiar al tema claro con el botón de sol/luna; la elección queda guardada en el dispositivo.
 - Iniciar una captura desde la ficha de cualquier especie pendiente; sus datos se rellenan al elegir la foto.
 - Recibir sugerencias de especies al escribir, elegirlas con teclado o pantalla táctil y completar automáticamente sus datos disponibles.

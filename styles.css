@@ -145,3 +145,11 @@
 [data-theme="dark"] .badge-muted{background:#303a32;color:#c1cbc2}
 [data-theme="dark"] .badge-review{background:#4a3b22;color:#f0d491}
 [data-theme="dark"] .theme-toggle span{font-size:20px;line-height:1}
+
+.app-shell{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+.bottom-nav{height:calc(79px + env(safe-area-inset-bottom,0px));padding-bottom:max(9px,env(safe-area-inset-bottom,0px))}
+.nav-item{min-height:48px;padding:5px 3px;touch-action:manipulation}
+.nav-item:focus-visible,.camera-nav:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+@media(min-width:760px){.app-shell{padding-bottom:30px}.bottom-nav{height:70px;padding-bottom:9px}}
+@media(max-width:520px){.app-shell{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}.bottom-nav{height:calc(75px + env(safe-area-inset-bottom,0px))}}

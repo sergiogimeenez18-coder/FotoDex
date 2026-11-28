@@ -68,11 +68,11 @@
       </main>
 
       <nav class="bottom-nav" aria-label="Navegación principal">
-        <button class="nav-item active" data-view="feed"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10M9 20v-6h6v6"/></svg></span><small>Inicio</small></button>
-        <button class="nav-item" data-view="collection"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><small>Capturas</small></button>
-        <button class="camera-nav" data-action="camera" aria-label="Nueva captura"><span><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span></button>
-        <button class="nav-item" data-view="explore"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4M8 11h6M11 8v6"/></svg></span><small>Explorar</small></button>
-        <button class="nav-item" data-view="profile"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><small>Perfil</small></button>
+        <button type="button" class="nav-item active" data-view="feed" aria-controls="feed-view" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10M9 20v-6h6v6"/></svg></span><small>Inicio</small></button>
+        <button type="button" class="nav-item" data-view="collection" aria-controls="collection-view"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><small>Capturas</small></button>
+        <button type="button" class="camera-nav" data-action="camera" aria-label="Nueva captura"><span><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span></button>
+        <button type="button" class="nav-item" data-view="explore" aria-controls="explore-view"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4M8 11h6M11 8v6"/></svg></span><small>Explorar</small></button>
+        <button type="button" class="nav-item" data-view="profile" aria-controls="profile-view"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><small>Perfil</small></button>
       </nav>
       <input type="file" id="photo-input" accept="image/*" capture="environment" hidden />
       <div class="modal-backdrop" id="capture-modal" aria-hidden="true">

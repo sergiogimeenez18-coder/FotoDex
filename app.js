@@ -1198,7 +1198,7 @@ function updateLocationUI(){
 }
 function goToView(name) {
   document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===name+'-view'));
-  document.querySelectorAll('.nav-item').forEach(button=>button.classList.toggle('active',button.dataset.view===name));
+  document.querySelectorAll('.nav-item').forEach(button=>{const active=button.dataset.view===name;button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')});
   if(name==='profile')void updateStorageStatus();
   window.scrollTo({top:0,behavior:'smooth'});
 }
