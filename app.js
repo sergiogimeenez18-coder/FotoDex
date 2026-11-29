@@ -573,13 +573,15 @@ async function importBackupFile(file){
 
 function setAuthMessage(message, error=false) {
   const el=document.querySelector('#auth-message'); el.textContent=message; el.classList.toggle('error',error);
+  document.querySelector('#auth-resend-confirmation')?.classList.add('hidden');
 }
+function getAuthRedirectUrl(){const url=new URL(window.location.href);url.search='';url.hash='';if(/\/index\.html?$/i.test(url.pathname))url.pathname=url.pathname.replace(/index\.html?$/i,'');if(!url.pathname.endsWith('/'))url.pathname+='/';return url.href}
 function setAuthMode(mode) {
   authMode=mode;
   const signup=mode==='signup';
   const recoveryRequest=mode==='recovery-request',recoveryUpdate=mode==='recovery-update',recovery=recoveryRequest||recoveryUpdate;
   document.querySelector('#auth-title').textContent=signup?'Crea tu cuenta':recoveryRequest?'Restablece tu contraseña':recoveryUpdate?'Elige una nueva contraseña':'Inicia sesión';
-  document.querySelector('#auth-description').textContent=signup?'Guarda tus capturas en la nube y comparte las que quieras.':recoveryRequest?'Te enviaremos un enlace para restablecerla.':recoveryUpdate?'Tu nueva contraseña debe tener al menos 8 caracteres.':'Accede a tus capturas desde tus dispositivos.';
+  document.querySelector('#auth-description').textContent=signup?'Crea tu espacio natural. Te enviaremos un correo para confirmar la cuenta.':recoveryRequest?'Te enviaremos un enlace para restablecerla.':recoveryUpdate?'Tu nueva contraseña debe tener al menos 8 caracteres.':'Vuelve a tus capturas y explora desde cualquier dispositivo.';
   document.querySelector('#auth-submit').textContent=signup?'Crear cuenta':recoveryRequest?'Enviar enlace':recoveryUpdate?'Guardar contraseña':'Entrar';
   document.querySelector('#auth-tabs').classList.toggle('hidden',recovery);
   document.querySelector('#auth-forgot-password').classList.toggle('hidden',mode!=='signin');
@@ -590,20 +592,39 @@ function setAuthMode(mode) {
   document.querySelector('#auth-form').elements.email.required=!recoveryUpdate;
   document.querySelector('#auth-password-wrap').classList.toggle('hidden',recoveryRequest||recoveryUpdate);
   document.querySelector('#auth-form').elements.password.required=!recovery;
+  document.querySelector('#auth-form').elements.password.autocomplete=signup?'new-password':'current-password';
   document.querySelector('#auth-new-password-wrap').classList.toggle('hidden',!recoveryUpdate);
   document.querySelector('#auth-form').elements.new_password.required=recoveryUpdate;
   document.querySelector('#auth-form').elements.password.value='';
   document.querySelector('#auth-form').elements.new_password.value='';
-  document.querySelectorAll('[data-auth-mode]').forEach(button=>button.classList.toggle('selected',button.dataset.authMode===mode));
+  document.querySelectorAll('[data-auth-mode]').forEach(button=>{const selected=button.dataset.authMode===mode;button.classList.toggle('selected',selected);button.setAttribute('aria-selected',String(selected))});
   setAuthMessage('');
 }
 function authErrorMessage(error) {
-  const message=String(error?.message||'');
+  const message=String(error?.message||''),code=String(error?.code||'');
   if(/invalid login credentials/i.test(message))return 'Correo o contraseña incorrectos.';
-  if(/already registered|already been registered/i.test(message))return 'Ese correo ya tiene una cuenta. Inicia sesión.';
-  if(/password should be at least/i.test(message))return 'La contraseña debe tener al menos 8 caracteres.';
-  if(/username/i.test(message))return 'Ese nombre de usuario ya está en uso o no tiene un formato válido.';
+  if(/email link is invalid or has expired|token.*expired|otp_expired/i.test(`${code} ${message}`))return 'Ese enlace ha caducado o ya se utilizó. Solicita uno nuevo desde el acceso a FotoDex.';
+  if(/email_not_confirmed|email not confirmed/i.test(`${code} ${message}`))return 'Confirma tu correo desde el enlace que te enviamos y después inicia sesión. Revisa también la carpeta de correo no deseado.';
+  if(/already registered|already been registered|user_already_exists/i.test(`${code} ${message}`))return 'Ese correo ya tiene una cuenta. Prueba a iniciar sesión o restablecer la contraseña.';
+  if(/password should be at least|weak_password/i.test(`${code} ${message}`))return 'La contraseña debe tener al menos 8 caracteres.';
+  if(/username|profiles_username_key/i.test(`${code} ${message}`))return 'Ese nombre de usuario ya está en uso. Elige otro.';
+  if(/email.*invalid|invalid.*email|email_address_invalid/i.test(`${code} ${message}`))return 'Escribe un correo electrónico válido.';
+  if(/over_email_send_rate_limit|email rate limit|too many requests/i.test(`${code} ${message}`))return 'Se han enviado demasiados correos en poco tiempo. Espera un minuto y vuelve a intentarlo.';
+  if(/signup.*disabled|signups not allowed/i.test(`${code} ${message}`))return 'El registro está desactivado en la configuración de FotoDex. Inténtalo más tarde.';
+  if(/redirect.*(allow|url)|not allowed.*redirect/i.test(message))return 'Supabase ha bloqueado el enlace de retorno. Hay que añadir la dirección de FotoDex en Authentication → URL Configuration.';
+  if(/fetch failed|failed to fetch|network|timeout|load failed/i.test(`${code} ${message}`))return 'No se pudo conectar con la nube de FotoDex. Comprueba internet y vuelve a intentarlo en un momento.';
   return message||'No se pudo completar la operación. Prueba de nuevo.';
+}
+async function resendSignupConfirmation(){
+  const email=String(document.querySelector('#auth-form').elements.email.value||'').trim(),button=document.querySelector('#auth-resend-confirmation');
+  if(!email||!document.querySelector('#auth-form').elements.email.checkValidity()){setAuthMessage('Escribe primero el correo con el que creaste la cuenta.',true);return}
+  button.disabled=true;button.textContent='Enviando…';
+  try{
+    const {error}=await supabaseClient.auth.resend({type:'signup',email,options:{emailRedirectTo:getAuthRedirectUrl()}});
+    if(error)throw error;
+    setAuthMessage('Hemos solicitado otro correo. Revisa tu bandeja de entrada y la carpeta de correo no deseado.');
+  }catch(error){console.warn('FotoDex confirmation email:',error);setAuthMessage(authErrorMessage(error),true);button.classList.remove('hidden')}
+  finally{button.disabled=false;button.textContent='Reenviar correo de confirmación'}
 }
 async function ensureProfile(user) {
   const {data:existing,error:readError}=await supabaseClient.from('profiles').select('id,username,display_name,bio,avatar_path').eq('id',user.id).maybeSingle();
@@ -795,6 +816,8 @@ async function initCloud() {
   try {
     const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.95.0');
     supabaseClient=createClient(config.url,config.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    const authReturnParams=new URLSearchParams(`${window.location.search}&${window.location.hash.replace(/^#/,'')}`),authReturnError=authReturnParams.get('error_description')||authReturnParams.get('error');
+    if(authReturnError){const cleanUrl=new URL(window.location.href);cleanUrl.hash='';cleanUrl.searchParams.delete('error');cleanUrl.searchParams.delete('error_code');cleanUrl.searchParams.delete('error_description');history.replaceState(null,'',cleanUrl);setAuthMode('signin');modal(document.querySelector('#auth-modal'),true);setAuthMessage(authErrorMessage({message:authReturnError}),true)}
     supabaseClient.auth.onAuthStateChange((event,session)=>setTimeout(()=>{
       if(event==='PASSWORD_RECOVERY'){
         setAuthMode('recovery-update');modal(document.querySelector('#auth-modal'),true);
@@ -819,7 +842,7 @@ async function submitAuth(event) {
   const button=document.querySelector('#auth-submit');button.disabled=true;button.textContent='Conectando…';setAuthMessage('');
   try {
     if(authMode==='recovery-request'){
-      const redirectTo=window.location.origin+window.location.pathname;
+      const redirectTo=getAuthRedirectUrl();
       const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo});
       if(error)throw error;
       setAuthMessage('Si existe una cuenta con ese correo, recibirás un enlace para cambiar la contraseña.');
@@ -831,16 +854,16 @@ async function submitAuth(event) {
       event.currentTarget.reset();setAuthMode('signin');modal(document.querySelector('#auth-modal'),false);notify('Contraseña actualizada correctamente.');
     } else if(authMode==='signup'){
       const username=String(data.get('username')).trim().toLowerCase();
-      const {data:result,error}=await supabaseClient.auth.signUp({email,password,options:{data:{username,display_name:String(data.get('display_name')).trim()||'Explorador FotoDex'},emailRedirectTo:window.location.href}});
+      const {data:result,error}=await supabaseClient.auth.signUp({email,password,options:{data:{username,display_name:String(data.get('display_name')).trim()||'Explorador FotoDex'},emailRedirectTo:getAuthRedirectUrl()}});
       if(error)throw error;
       if(result.session){await handleAuthSession(result.session);modal(document.querySelector('#auth-modal'),false);event.currentTarget.reset();notify('Cuenta creada.');}
-      else setAuthMessage('Revisa tu correo para confirmar la cuenta y después vuelve a iniciar sesión.');
+      else{setAuthMessage('Cuenta creada. Confirma tu correo con el enlace que te enviamos y después inicia sesión. Si no aparece, revisa correo no deseado.');document.querySelector('#auth-resend-confirmation').classList.remove('hidden')}
     } else {
       const {data:result,error}=await supabaseClient.auth.signInWithPassword({email,password});
       if(error)throw error;
       await handleAuthSession(result.session);modal(document.querySelector('#auth-modal'),false);event.currentTarget.reset();
     }
-  } catch(error) {setAuthMessage(authErrorMessage(error),true)}
+  } catch(error) {console.warn('FotoDex auth:',error);setAuthMessage(authErrorMessage(error),true)}
   finally {button.disabled=false;button.textContent=authMode==='signup'?'Crear cuenta':authMode==='recovery-request'?'Enviar enlace':authMode==='recovery-update'?'Guardar contraseña':'Entrar'}
 }
 function updateBioCounter(){const bio=document.querySelector('#profile-form').elements.bio.value;document.querySelector('#bio-counter').textContent=`${bio.length} / 240`}
@@ -1362,6 +1385,7 @@ document.querySelector('#backup-import').addEventListener('click',()=>document.q
 document.querySelector('#backup-file').addEventListener('change',async event=>{const file=event.target.files?.[0];await importBackupFile(file);event.target.value=''});
 document.querySelector('#account-signout').addEventListener('click',signOut);
 document.querySelector('#auth-form').addEventListener('submit',submitAuth);
+document.querySelector('#auth-resend-confirmation').addEventListener('click',resendSignupConfirmation);
 document.querySelector('#auth-forgot-password').addEventListener('click',()=>setAuthMode('recovery-request'));
 document.querySelector('#comment-form').addEventListener('submit',submitComment);
 document.querySelector('#comment-body').addEventListener('input',updateCommentCounter);
