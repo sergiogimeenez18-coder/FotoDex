@@ -62,7 +62,7 @@ Las capturas guardadas sin sesión solo existen en ese navegador y pueden perder
 
 El esquema de nube está en `supabase/initial-schema.sql`. El proyecto Supabase FotoDex está activo y sus tablas tienen RLS habilitado. La app usa una clave publicable; nunca se debe añadir una clave `secret` o `service_role` al código del navegador.
 
-La función de identificación está en `supabase/functions/identify-animal/index.ts` y usa la API Responses de OpenAI con `gpt-5.4-mini`. Para activarla, crea una clave de API de OpenAI y añádela en **Supabase → Edge Functions → Secrets** con el nombre `OPENAI_API_KEY`. No pegues esa clave en GitHub ni en el chat. No se realiza ninguna llamada de identificación mientras no se pulse el botón.
+Las fotos de perfil se guardan comprimidas en el bucket privado `captures`; la app crea enlaces temporales y la política permite leer solo las imágenes vinculadas a capturas o perfiles. Puedes cambiar tu imagen desde Perfil → icono de cámara. La función de identificación está en `supabase/functions/identify-animal/index.ts` y usa la API Responses de OpenAI con `gpt-5.4-mini`. Para activarla, crea una clave de API de OpenAI y añádela en **Supabase → Edge Functions → Secrets** con el nombre `OPENAI_API_KEY`. No pegues esa clave en GitHub ni en el chat. No se realiza ninguna llamada de identificación mientras no se pulse el botón.
 
 ## Preparar el acceso por correo
 

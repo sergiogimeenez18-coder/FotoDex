@@ -158,3 +158,5 @@
 .toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 @media(min-width:760px){.app-shell{padding-bottom:30px}.bottom-nav{height:70px;padding-bottom:9px}}
 @media(max-width:520px){.app-shell{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}.bottom-nav{height:calc(75px + env(safe-area-inset-bottom,0px))}}
+
+.profile-avatar-wrap{position:relative;flex:none}.profile-avatar{border:5px solid var(--paper);position:relative;overflow:hidden;padding:0;cursor:pointer;font:700 27px 'DM Sans',sans-serif}.profile-avatar:focus-visible,.avatar-camera:focus-visible{outline:3px solid #88b87e;outline-offset:3px}.profile-avatar-image{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.avatar-camera{position:absolute;right:0;bottom:0;width:30px;height:30px;border:2px solid var(--paper);border-radius:50%;background:var(--green);color:white;display:grid;place-items:center;font-size:13px;box-shadow:0 2px 8px #14281833}.avatar-camera:disabled{opacity:.6;cursor:wait}

@@ -52,6 +52,7 @@ let supabaseClient = null;
 let authUser = null;
 let pendingSyncPromise = null;
 let activeProfile = null;
+let profileAvatarRun = 0;
 let cloudCaptures = [];
 let cloudCapturesOffset = 0;
 let cloudCapturesHasMore = false;
@@ -769,7 +770,18 @@ function updateAccountUI(profile=null) {
   const signedIn=Boolean(authUser);
   if(profile)activeProfile=profile;else if(!signedIn)activeProfile=null;
   document.querySelector('#account-status').textContent=signedIn?'CUENTA EN LA NUBE':'MODO LOCAL';
-  document.querySelector('#profile-avatar').textContent=(profile?.display_name||'Explorador FotoDex').trim().slice(0,1).toLocaleUpperCase('es');
+  const avatar=document.querySelector('#profile-avatar'),avatarChange=document.querySelector('#profile-avatar-change');
+  const initials=(profile?.display_name||'Explorador FotoDex').trim().slice(0,1).toLocaleUpperCase('es');
+  avatar.replaceChildren(document.createTextNode(initials));
+  avatarChange.classList.toggle('hidden',!signedIn);
+  const avatarRun=++profileAvatarRun;
+  if(signedIn&&profile?.avatar_path&&supabaseClient){
+    supabaseClient.storage.from('captures').createSignedUrl(profile.avatar_path,604800).then(({data,error})=>{
+      if(error||!data?.signedUrl||avatarRun!==profileAvatarRun)return;
+      const image=document.createElement('img');image.src=data.signedUrl;image.alt='';image.className='profile-avatar-image';
+      image.onerror=()=>{if(avatarRun===profileAvatarRun)avatar.textContent=initials};avatar.replaceChildren(image);
+    }).catch(error=>console.warn('FotoDex profile avatar:',error));
+  }
   document.querySelector('#profile-name').textContent=profile?.display_name||'Explorador FotoDex';
   document.querySelector('#profile-handle').textContent=signedIn?`@${profile?.username||'explorador'} · ${authUser.email||''}`:'Tus observaciones se guardan en este dispositivo.';
   document.querySelector('#profile-bio').innerHTML=signedIn?esc(profile?.bio||'🌿 Explorando la naturaleza con FotoDex.'):'🌿 Tus capturas son privadas en este dispositivo.<br/>☁️ Al iniciar sesión, podrás guardarlas en tu cuenta.';
@@ -781,6 +793,31 @@ function updateAccountUI(profile=null) {
   if(!signedIn){document.querySelector('#profile-follower-count').textContent='—';document.querySelector('#profile-following-count').textContent='—';}
   document.querySelector('#open-followers').disabled=!signedIn;document.querySelector('#open-following').disabled=!signedIn;
   updateLocationUI();
+}
+function compressProfileImage(file){
+  return new Promise((resolve,reject)=>{
+    if(!file||!file.type.startsWith('image/')){reject(new Error('Elige una imagen JPG, PNG o WebP.'));return}
+    if(file.size>15*1024*1024){reject(new Error('La imagen original no puede superar 15 MB.'));return}
+    const image=new Image(),url=URL.createObjectURL(file);
+    image.onload=async()=>{try{
+      const scale=Math.min(1,640/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+      const context=canvas.getContext('2d',{alpha:false});if(!context)throw new Error('No se pudo preparar la foto.');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
+      let blob=await new Promise(done=>canvas.toBlob(done,'image/jpeg',.82));if(!blob)throw new Error('No se pudo comprimir la foto.');
+      if(blob.size>500_000)blob=await new Promise(done=>canvas.toBlob(done,'image/jpeg',.65));if(!blob||blob.size>500_000)throw new Error('No se pudo reducir la foto lo suficiente.');resolve(blob);
+    }catch(error){reject(error)}finally{URL.revokeObjectURL(url)}};
+    image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('No se pudo abrir la imagen.'))};image.src=url;
+  });
+}
+async function changeProfileAvatar(file){
+  if(!authUser||!supabaseClient)throw new Error('Inicia sesión para cambiar tu foto de perfil.');
+  const blob=await compressProfileImage(file),oldPath=activeProfile?.avatar_path||null,path=`${authUser.id}/avatar-${crypto.randomUUID()}.jpg`;
+  const {error:uploadError}=await supabaseClient.storage.from('captures').upload(path,blob,{contentType:'image/jpeg',cacheControl:'3600',upsert:false});
+  if(uploadError)throw uploadError;
+  const {data,error}=await supabaseClient.from('profiles').update({avatar_path:path}).eq('id',authUser.id).select('id,username,display_name,bio,avatar_path').single();
+  if(error){await supabaseClient.storage.from('captures').remove([path]);throw error}
+  activeProfile=data;updateAccountUI(data);
+  if(oldPath&&oldPath!==path){const {error:removeError}=await supabaseClient.storage.from('captures').remove([oldPath]);if(removeError)console.warn('FotoDex previous avatar cleanup:',removeError)}
+  notify('Foto de perfil actualizada.');
 }
 function updateLocalSyncButton(){
   const panel=document.querySelector('#local-sync-panel'),button=document.querySelector('#sync-local-captures');if(!panel||!button)return;
@@ -938,7 +975,14 @@ async function identifyAnimal(){
   try{
     const smallImage=await resizedIdentificationImage(activePhoto.blob),image_data_url=await blobDataURL(smallImage);
     const {data,error}=await supabaseClient.functions.invoke('identify-animal',{body:{image_data_url,language:'es'}});
-    if(error){if(error.context?.status===503){results.innerHTML='<span class="ai-status">No se pudo verificar el servicio o su límite diario. No se envió la foto al modelo.</span>';return}if(error.context?.status===429){results.innerHTML='<span class="ai-status">Has alcanzado el máximo de 25 identificaciones de hoy. Vuelve a intentarlo mañana.</span>';return}throw error}
+    if(error){
+      let payload={};try{if(error.context instanceof Response)payload=await error.context.clone().json()}catch{}
+      const status=error.context?.status,code=payload.error_code;
+      if(status===429){results.innerHTML='<span class="ai-status">Has alcanzado el máximo de 25 identificaciones de hoy. Vuelve a intentarlo mañana.</span>';return}
+      const messages={api_key_missing:'La identificación con IA aún no está activada. Falta configurar la clave de OpenAI en el servicio de FotoDex.',quota_unavailable:'No se pudo comprobar el límite diario. Inténtalo de nuevo en unos minutos.',invalid_api_key:'La clave de OpenAI guardada en FotoDex no es válida. El administrador debe actualizarla en Supabase.',insufficient_quota:'La cuenta de API de OpenAI no tiene saldo o facturación activa. ChatGPT Plus no incluye saldo de API.',billing_hard_limit_reached:'La cuenta de API de OpenAI no tiene saldo o facturación activa. ChatGPT Plus no incluye saldo de API.',rate_limit_exceeded:'OpenAI ha limitado las solicitudes por el momento. Espera un poco y prueba otra vez.',model_not_found:'El modelo de identificación no está disponible para esta clave. Hay que revisar la configuración del servicio.',openai_unavailable:'OpenAI no pudo procesar la foto ahora. Inténtalo de nuevo más tarde.'};
+      if(messages[code]){results.innerHTML=`<span class="ai-status">${esc(messages[code])}</span>`;return}
+      throw error;
+    }
     aiCandidates=Array.isArray(data?.observations)?data.observations:[];
     if(!data?.is_animal||!aiCandidates.length){results.innerHTML='<span class="ai-status">No pude reconocer un animal con suficiente seguridad. Prueba otra foto o completa la ficha manualmente.</span>';return}
     results.innerHTML='<span class="ai-status">Elige la sugerencia que mejor encaja. La IA puede equivocarse.</span>'+aiCandidates.map((candidate,index)=>`<button type="button" class="ai-candidate" data-ai-candidate="${index}"><strong>${esc(candidate.common_name)}</strong><em>${esc(candidate.scientific_name)}</em><small>${esc(kindLabel(candidate.animal_group))} · Coincidencia orientativa: ${Math.round(candidate.confidence*100)}%${candidate.rationale?' · '+esc(candidate.rationale):''}</small></button>`).join('');
@@ -1377,6 +1421,14 @@ form.addEventListener('submit',saveCapture);
 document.querySelector('#account-open').addEventListener('click',()=>{setAuthMode('signin');modal(document.querySelector('#auth-modal'),true)});
 document.querySelector('#profile-edit').addEventListener('click',()=>{if(!activeProfile)return;const form=document.querySelector('#profile-form');form.elements.display_name.value=activeProfile.display_name||'';form.elements.bio.value=activeProfile.bio||'';updateBioCounter();document.querySelector('#profile-message').textContent='';document.querySelector('#profile-message').classList.remove('error');modal(document.querySelector('#profile-modal'),true)});
 document.querySelector('#profile-form').addEventListener('submit',submitProfile);
+document.querySelector('#profile-avatar-change').addEventListener('click',()=>document.querySelector('#profile-avatar-input').click());
+document.querySelector('#profile-avatar').addEventListener('click',()=>{if(authUser)document.querySelector('#profile-avatar-input').click()});
+document.querySelector('#profile-avatar-input').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];if(!file)return;
+  const button=document.querySelector('#profile-avatar-change');button.disabled=true;
+  try{await changeProfileAvatar(file)}catch(error){console.warn('FotoDex profile avatar upload:',error);notify(error?.message==='Invalid JWT'?'Tu sesión ha caducado. Vuelve a iniciar sesión.':error?.message||'No se pudo subir la foto. Comprueba tu conexión y el espacio disponible.')}
+  finally{button.disabled=false;event.target.value=''}
+});
 document.querySelector('#profile-form').elements.bio.addEventListener('input',updateBioCounter);
 document.querySelector('#backup-export').addEventListener('click',exportBackup);
 document.querySelector('#storage-persist').addEventListener('click',requestStoragePersistence);

@@ -25,7 +25,7 @@ Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "Método no permitido." }, 405, origin);
 
   const apiKey = Deno.env.get("OPENAI_API_KEY");
-  if (!apiKey) return json({ error: "El servicio de identificación aún no está configurado." }, 503, origin);
+  if (!apiKey) return json({ error: "El servicio de identificación aún no está configurado.", error_code: "api_key_missing" }, 503, origin);
 
   let body: { image_data_url?: unknown; language?: unknown };
   try { body = await request.json(); } catch { return json({ error: "Solicitud no válida." }, 400, origin); }
@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
   const authorization = request.headers.get("authorization");
   const publishableKey = request.headers.get("apikey");
   if (!supabaseUrl || !authorization || !publishableKey) {
-    return json({ error: "No se pudo comprobar el límite de identificación." }, 503, origin);
+    return json({ error: "No se pudo comprobar el límite de identificación.", error_code: "quota_unavailable" }, 503, origin);
   }
   let quotaResponse: Response;
   try {
@@ -52,11 +52,11 @@ Deno.serve(async (request: Request) => {
       signal: AbortSignal.timeout(8_000),
     });
   } catch {
-    return json({ error: "No se pudo comprobar el límite de identificación." }, 503, origin);
+    return json({ error: "No se pudo comprobar el límite de identificación.", error_code: "quota_unavailable" }, 503, origin);
   }
-  if (!quotaResponse.ok) return json({ error: "No se pudo comprobar el límite de identificación." }, 503, origin);
+  if (!quotaResponse.ok) return json({ error: "No se pudo comprobar el límite de identificación.", error_code: "quota_unavailable" }, 503, origin);
   let dailyUsage: number;
-  try { dailyUsage = Number(await quotaResponse.json()); } catch { return json({ error: "No se pudo comprobar el límite de identificación." }, 503, origin); }
+  try { dailyUsage = Number(await quotaResponse.json()); } catch { return json({ error: "No se pudo comprobar el límite de identificación.", error_code: "quota_unavailable" }, 503, origin); }
   if (!Number.isFinite(dailyUsage) || dailyUsage === 0) {
     return json({ error: "Has alcanzado el máximo de 25 identificaciones de hoy. Vuelve a intentarlo mañana." }, 429, origin);
   }
@@ -104,7 +104,14 @@ Deno.serve(async (request: Request) => {
         text: { format: { type: "json_schema", name: "animal_identification", strict: true, schema } },
       }),
     });
-    if (!response.ok) return json({ error: "El proveedor de identificación no pudo procesar la foto." }, 502, origin);
+    if (!response.ok) {
+      let providerCode="";
+      try { const providerError=await response.json();providerCode=String(providerError?.error?.code||providerError?.error?.type||""); } catch {}
+      const knownCodes=new Set(["invalid_api_key","insufficient_quota","billing_hard_limit_reached","rate_limit_exceeded","model_not_found"]);
+      const errorCode=knownCodes.has(providerCode)?providerCode:"openai_unavailable";
+      console.error("FotoDex identification provider error",JSON.stringify({status:response.status,code:errorCode}));
+      return json({ error: "El proveedor de identificación no pudo procesar la foto.", error_code: errorCode }, 502, origin);
+    }
     const result = await response.json();
     const outputText = result.output?.flatMap((item: { content?: Array<{ type?: string; text?: string }> }) => item.content || [])
       .find((item: { type?: string }) => item.type === "output_text")?.text;
