@@ -390,10 +390,10 @@ function renderExplore() {
     const dateA=Date.parse(a.createdAt||a.capturedOn||'')||0,dateB=Date.parse(b.createdAt||b.capturedOn||'')||0;
     return dateB-dateA||(position.get(a.id)||0)-(position.get(b.id)||0);
   });
-  document.querySelector('#explore-results-count').textContent=sharedCloud.length?`Mostrando ${visible.length} de ${cloudCaptures.length} capturas cargadas${cloudCapturesHasMore?' · hay más':''}`:`${visible.length} ${visible.length===1?'captura':'capturas'} de ejemplo`;
+  document.querySelector('#explore-results-count').textContent=sharedCloud.length?`Mostrando ${visible.length} de ${sharedCloud.length} capturas comunitarias cargadas${cloudCapturesHasMore?' · hay más':''}`:`${visible.length} ${visible.length===1?'captura':'capturas'} de ejemplo`;
   const hasFilters=Boolean(term)||group!=='todos'||habitat!=='todos'||country!=='todos'||period!=='all'||order!=='recent';
   document.querySelector('#explore-reset-filters').classList.toggle('hidden',!hasFilters);
-  document.querySelector('#explore-list').innerHTML = visible.length ? visible.map(communityCard).join('') : sharedCloud.length?'<div class="empty-state"><strong>No encontramos esa observación entre las capturas cargadas</strong>Carga más para ampliar la búsqueda o cambia los filtros.</div>':'<div class="empty-state"><strong>No encontramos esa observación</strong>Prueba con otro término.</div>';
+  document.querySelector('#explore-list').innerHTML = visible.length ? visible.map(communityCard).join('') : sharedCloud.length?`<div class="empty-state"><strong>No encontramos esa observación entre las capturas cargadas</strong>${cloudCapturesHasMore?'Carga más para ampliar la búsqueda o cambia los filtros.':'Ya has revisado todas las capturas disponibles. Prueba con otro término o cambia los filtros.'}</div>`:'<div class="empty-state"><strong>No encontramos esa observación</strong>Prueba con otro término.</div>';
   moreButton.classList.toggle('hidden',!cloudCapturesHasMore);moreButton.disabled=cloudCapturesLoadingMore;moreButton.textContent=cloudCapturesLoadingMore?'Cargando capturas…':'Cargar hasta 40 más';
 }
 function updateExploreFilterOptions(items){
