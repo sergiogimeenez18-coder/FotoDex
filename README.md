@@ -41,6 +41,7 @@ La primera carga necesita conexión a internet. Después se puede abrir la inter
 - Elegir si una captura es privada, visible para seguidores o pública; la foto vive en un bucket privado.
 - Cambiar la privacidad de una captura sincronizada desde su ficha, sin tener que volver a editarla.
 - Seguir a otros usuarios, dar me gusta y comentar capturas compartidas desde el feed o desde su ficha ampliada.
+- Consultar desde el perfil las listas de seguidores y de personas seguidas, abrir sus perfiles y seguir o dejar de seguir desde esas listas.
 - Filtrar y ordenar las capturas de la comunidad por grupo, hábitat, país, antigüedad, me gusta y comentarios, con contador y botón para limpiar filtros.
 - Añadir a tu lista especies que descubras en capturas de la comunidad, sin copiar notas ni ubicaciones.
 - Ver notificaciones de nuevos seguidores, me gusta y comentarios en tus capturas.

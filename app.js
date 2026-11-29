@@ -65,6 +65,8 @@ let profileCaptureLoadRun = 0;
 let activePublicProfile = null;
 let activeCommunityCapture = null;
 let activePublicProfileId = null;
+let followListMode = 'followers';
+let followListRun = 0;
 let notifications = [];
 let authMode = 'signin';
 let followedIds = new Set();
@@ -657,6 +659,30 @@ async function refreshSocialCounts() {
   document.querySelector('#profile-follower-count').textContent=followers.count??0;
   document.querySelector('#profile-following-count').textContent=following.count??0;
 }
+async function openFollowList(mode=followListMode){
+  if(!authUser||!supabaseClient){setAuthMode('signin');modal(document.querySelector('#auth-modal'),true);setAuthMessage('Inicia sesión para consultar tus seguidores y a quién sigues.');return}
+  followListMode=mode==='following'?'following':'followers';
+  const run=++followListRun,modalEl=document.querySelector('#follow-list-modal'),list=document.querySelector('#follow-list');
+  document.querySelector('#follow-list-title').textContent=followListMode==='followers'?'Seguidores':'Siguiendo';
+  document.querySelectorAll('[data-follow-list-mode]').forEach(button=>{const selected=button.dataset.followListMode===followListMode;button.classList.toggle('selected',selected);button.setAttribute('aria-selected',String(selected))});
+  list.innerHTML='<div class="empty-state">Cargando lista…</div>';modal(modalEl,true);
+  try{
+    const relation=followListMode==='followers'?'follower_id':'followed_id',other=followListMode==='followers'?'followed_id':'follower_id';
+    const {data,error}=await supabaseClient.from('follows').select(`${relation},created_at`).eq(other,authUser.id).order('created_at',{ascending:false});
+    if(error)throw error;
+    if(run!==followListRun)return;
+    const ids=[...new Set((data||[]).map(row=>row[relation]).filter(id=>id&&id!==authUser.id))];
+    if(!ids.length){list.innerHTML=`<div class="empty-state"><strong>${followListMode==='followers'?'Aún no tienes seguidores':'Aún no sigues a nadie'}</strong>${followListMode==='followers'?'Cuando alguien te siga, aparecerá aquí.':'Descubre exploradores desde la sección Explorar.'}</div>`;return}
+    const {data:profiles,error:profileError}=await supabaseClient.from('profiles').select('id,username,display_name,bio').in('id',ids);
+    if(profileError)throw profileError;
+    if(run!==followListRun)return;
+    const byId=new Map((profiles||[]).map(profile=>[profile.id,profile]));
+    list.innerHTML=ids.map(id=>{
+      const person=byId.get(id);if(!person)return '';
+      return `<article class="person-result"><span class="person-avatar">${esc((person.display_name||person.username||'F').slice(0,1).toUpperCase())}</span><button type="button" class="person-copy person-open" data-open-profile="${esc(person.id)}"><strong>${esc(person.display_name||'Explorador FotoDex')}</strong><small>@${esc(person.username||'explorador')}</small>${person.bio?`<p>${esc(person.bio)}</p>`:''}<span class="person-open-hint">Ver perfil y capturas →</span></button><button type="button" class="follow-button" data-follow-user="${esc(person.id)}">${followedIds.has(person.id)?'Siguiendo':'Seguir'}</button></article>`
+    }).join('')||'<div class="empty-state"><strong>No hay perfiles disponibles</strong>La lista se actualizará cuando los perfiles estén visibles.</div>';
+  }catch(error){if(run===followListRun){console.warn('FotoDex follow list:',error);list.innerHTML='<div class="empty-state"><strong>No se pudo cargar la lista</strong>Comprueba tu conexión e inténtalo de nuevo.</div>'}}
+}
 function notificationSeenKey(){return authUser?`fotodex-notifications-seen-${authUser.id}`:''}
 function updateNotificationBadge(){
   const dot=document.querySelector('#notification-dot'),button=document.querySelector('#notification-open');if(!dot||!button)return;
@@ -732,6 +758,7 @@ function updateAccountUI(profile=null) {
   updateLocalSyncButton();
   if(profile){document.querySelector('#profile-form').elements.display_name.value=profile.display_name||'';document.querySelector('#profile-form').elements.bio.value=profile.bio||'';updateBioCounter()}
   if(!signedIn){document.querySelector('#profile-follower-count').textContent='—';document.querySelector('#profile-following-count').textContent='—';}
+  document.querySelector('#open-followers').disabled=!signedIn;document.querySelector('#open-following').disabled=!signedIn;
   updateLocationUI();
 }
 function updateLocalSyncButton(){
@@ -1225,6 +1252,7 @@ async function toggleFollowUser(id) {
   if(following)followedIds.delete(id);else followedIds.add(id);
   await loadCloudCaptures();await refreshSocialCounts();renderAll();if(activeCommunityCapture?.userId===id)refreshCommunityCaptureDetail(activeCommunityCapture.id,{following:followedIds.has(id)});
   if(activePublicProfileId===id)await openExplorerProfile(id);
+  if(document.querySelector('#follow-list-modal').classList.contains('open'))await openFollowList(followListMode);
 }
 let activeCommentsCapture=null;
 let commentsLoadRun=0;
@@ -1362,12 +1390,13 @@ document.addEventListener('click',async event=>{
   const view=event.target.closest('[data-view]'); if(view){goToView(view.dataset.view);return}
   if(event.target.closest('[data-action="camera"]')){showChoice();return}
   if(event.target.closest('[data-action="open-auth"]')){setAuthMode('signin');modal(document.querySelector('#auth-modal'),true);return}
-  if(event.target.closest('.modal-close')){if(document.querySelector('#auth-modal').classList.contains('open'))modal(document.querySelector('#auth-modal'),false);else if(document.querySelector('#comments-modal').classList.contains('open'))modal(document.querySelector('#comments-modal'),false);else if(detailModal.classList.contains('open'))modal(detailModal,false);else if(document.querySelector('#notifications-modal').classList.contains('open'))modal(document.querySelector('#notifications-modal'),false);else if(document.querySelector('#explorer-profile-modal').classList.contains('open')){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}else if(document.querySelector('#profile-modal').classList.contains('open'))modal(document.querySelector('#profile-modal'),false);else{modal(captureModal,false);resetEditor()}return}
+  if(event.target.closest('.modal-close')){if(document.querySelector('#auth-modal').classList.contains('open'))modal(document.querySelector('#auth-modal'),false);else if(document.querySelector('#comments-modal').classList.contains('open'))modal(document.querySelector('#comments-modal'),false);else if(detailModal.classList.contains('open'))modal(detailModal,false);else if(document.querySelector('#follow-list-modal').classList.contains('open')){modal(document.querySelector('#follow-list-modal'),false);followListRun++}else if(document.querySelector('#notifications-modal').classList.contains('open'))modal(document.querySelector('#notifications-modal'),false);else if(document.querySelector('#explorer-profile-modal').classList.contains('open')){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[]}else if(document.querySelector('#profile-modal').classList.contains('open'))modal(document.querySelector('#profile-modal'),false);else{modal(captureModal,false);resetEditor()}return}
   if(event.target===captureModal){modal(captureModal,false);resetEditor();return}
   if(event.target===document.querySelector('#auth-modal')){modal(document.querySelector('#auth-modal'),false);return}
   if(event.target===document.querySelector('#profile-modal')){modal(document.querySelector('#profile-modal'),false);return}
   if(event.target===document.querySelector('#explorer-profile-modal')){modal(document.querySelector('#explorer-profile-modal'),false);activePublicProfileId=null;profileCloudCaptures=[];return}
   if(event.target===document.querySelector('#notifications-modal')){modal(document.querySelector('#notifications-modal'),false);return}
+  if(event.target===document.querySelector('#follow-list-modal')){modal(document.querySelector('#follow-list-modal'),false);followListRun++;return}
   if(event.target===document.querySelector('#comments-modal')){modal(document.querySelector('#comments-modal'),false);return}
   if(event.target===detailModal){modal(detailModal,false);return}
   const edit=event.target.closest('[data-edit-capture]');
@@ -1412,6 +1441,10 @@ document.addEventListener('click',async event=>{
   if(cloudLike){await toggleCloudLike(cloudLike.dataset.cloudLike,cloudLike);return}
   const follow=event.target.closest('[data-follow-user]');
   if(follow){await toggleFollowUser(follow.dataset.followUser);return}
+  const followListTab=event.target.closest('[data-follow-list-mode]');
+  if(followListTab){await openFollowList(followListTab.dataset.followListMode);return}
+  const openFollowListButton=event.target.closest('[data-open-follow-list]');
+  if(openFollowListButton){await openFollowList(openFollowListButton.dataset.openFollowList);return}
   const notificationCapture=event.target.closest('[data-notification-capture]');
   if(notificationCapture){await openNotificationCapture(notificationCapture.dataset.notificationCapture);return}
   const notificationProfile=event.target.closest('[data-notification-profile]');
@@ -1421,7 +1454,7 @@ document.addEventListener('click',async event=>{
   const profileMore=event.target.closest('#explorer-profile-more');
   if(profileMore){await loadMoreExplorerProfileCaptures();return}
   const openProfile=event.target.closest('[data-open-profile]');
-  if(openProfile){await openExplorerProfile(openProfile.dataset.openProfile);return}
+  if(openProfile){if(document.querySelector('#follow-list-modal').classList.contains('open')){modal(document.querySelector('#follow-list-modal'),false);followListRun++}await openExplorerProfile(openProfile.dataset.openProfile);return}
   const comments=event.target.closest('[data-open-comments]');
   if(comments){await openComments(comments.dataset.openComments);return}
   const removeComment=event.target.closest('[data-delete-comment]');
